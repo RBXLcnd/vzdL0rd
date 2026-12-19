@@ -30,7 +30,14 @@
     {
       "nome": "5v1 cascavel",
       "anuncios": 1,
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/5v1-cascavel/mxutlh7z1.dat",
+          "capa": "media/5v1-cascavel/mxutlh7z1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ]
 }
