@@ -49,6 +49,11 @@ main{padding:1rem clamp(1rem,5vw,3.5rem) 4rem}
 #lb{position:fixed;inset:0;background:rgba(10,11,14,.94);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:9;padding:3rem 1rem 1rem}
 #lb.on{display:flex}
 #lb img,#lb video{max-width:100%;max-height:82vh;border-radius:4px}
+.vw{position:relative;display:inline-block;line-height:0;max-width:100%}
+.vw .wm{position:absolute;inset:0;pointer-events:none;overflow:hidden;font-weight:700;color:#fff;text-shadow:1px 1px 3px rgba(0,0,0,.6);line-height:1;user-select:none}
+.vw .wc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:min(14vw,11vh);opacity:.2}
+.vw .wk{position:absolute;font-size:min(5vw,4vh);opacity:.6;animation:wmv 12s infinite}
+@keyframes wmv{0%,33%{top:4%;left:3%;right:auto;bottom:auto}33.01%,66%{top:4%;right:3%;left:auto;bottom:auto}66.01%,100%{bottom:12%;right:3%;top:auto;left:auto}}
 #cap{color:#ddd;margin-top:.8rem;min-height:1.5em}
 #lb button{position:absolute;background:none;border:0;color:#fff;font-size:2.2rem;cursor:pointer;padding:.5rem 1rem}
 #x{top:.5rem;right:.5rem}#pv{left:.3rem;top:50%}#nx{right:.3rem;top:50%}
@@ -153,7 +158,10 @@ function open(n){
   if(isVid(i)){
     $('#cap').textContent='A carregar vídeo…';
     const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.disablePictureInPicture=true;
-    v.setAttribute('controlsList','nodownload noremoteplayback');v.style.pointerEvents='auto';s.append(v);
+    v.setAttribute('controlsList','nodownload noremoteplayback');v.style.pointerEvents='auto';
+    const w=document.createElement('div');w.className='vw';
+    w.innerHTML='<div class="wm"><div class="wc">vzdL0rd</div><div class="wk">vzdL0rd</div></div>';
+    w.prepend(v);s.append(w);
     fetch(encodeURI(i.src)).then(r=>r.arrayBuffer()).then(buf=>{
       if(my!==tok)return;
       blobUrl=URL.createObjectURL(new Blob([buf],{type:i.mime||'video/mp4'}));
