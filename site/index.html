@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#ecebe7;--mut:#9a9ca3;--card:#2a2d34;--acc:#8fa0ff;color-scheme:dark}}
 @media print{body{display:none!important}}
 body.hide main,body.hide #lb{visibility:hidden}
-body.hide::after{content:'Conteúdo protegido. Volta a esta janela para ver.';position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:2rem;background:var(--bg);color:var(--mut);z-index:99}
+body.hide::after{content:'Conteúdo protegido. Volte a esta janela para ver.';position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:2rem;background:var(--bg);color:var(--mut);z-index:99}
 *{box-sizing:border-box}
 .stack em{display:block;font-style:normal;font-size:.85rem;color:var(--acc);margin-top:.15rem}
 #msg{white-space:pre-line;position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
@@ -54,6 +54,7 @@ main{padding:1rem clamp(1rem,5vw,3.5rem) 4rem}
 .vw .wc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:min(14vw,11vh);opacity:.2}
 .vw .wk{position:absolute;font-size:min(5vw,4vh);opacity:.6;animation:wmv 12s infinite}
 @keyframes wmv{0%,33%{top:4%;left:3%;right:auto;bottom:auto}33.01%,66%{top:4%;right:3%;left:auto;bottom:auto}66.01%,100%{bottom:12%;right:3%;top:auto;left:auto}}
+#vis{color:var(--mut);font-size:.85rem;text-align:center;padding:1.5rem 1rem}
 #cap{color:#ddd;margin-top:.8rem;min-height:1.5em}
 #lb button{position:absolute;background:none;border:0;color:#fff;font-size:2.2rem;cursor:pointer;padding:.5rem 1rem}
 #x{top:.5rem;right:.5rem}#pv{left:.3rem;top:50%}#nx{right:.3rem;top:50%}
@@ -62,9 +63,10 @@ main{padding:1rem clamp(1rem,5vw,3.5rem) 4rem}
 <body>
 <header><h1 id="t">Galeria</h1><button class="back" id="back" hidden>‹ Todas as pastas</button></header>
 <main id="m"></main>
+<footer id="vis" hidden></footer>
 <div id="msg" role="status"><div><p id="msgt"></p><button id="msgb" hidden></button></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Visualizador">
-  <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Seguinte">›</button>
+  <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Próximo">›</button>
   <div id="stage"></div><div id="cap"></div>
 </div>
 <script>
@@ -101,14 +103,14 @@ function aoVoltar(){ // chamado ao carregar: processa o regresso do Linkvertise
   history.replaceState(null,'',location.pathname);
   let why='';
   if(!p)why='pasta não encontrada';
-  else if(!pend.p)why='sem registo guardado (o browser perdeu o passo ou o endereço mudou)';
-  else if(pend.p!==p.nome)why='pasta diferente da pedida';
-  else if(pend.s!==s)why='passo diferente (esperado '+pend.s+', recebido '+s+')';
-  else if(Date.now()-pend.t<MIN_MS)why='anúncio passado demasiado depressa ('+Math.round((Date.now()-pend.t)/1000)+'s, mínimo '+MIN_MS/1000+'s)';
+  else if(!pend.p)why='sem registro salvo (o navegador perdeu a etapa ou o endereço mudou)';
+  else if(pend.p!==p.nome)why='pasta diferente da solicitada';
+  else if(pend.s!==s)why='etapa diferente (esperada '+pend.s+', recebida '+s+')';
+  else if(Date.now()-pend.t<MIN_MS)why='anúncio passado rápido demais ('+Math.round((Date.now()-pend.t)/1000)+'s, mínimo '+MIN_MS/1000+'s)';
   if(why){
-    aviso('Não confirmaste o anúncio. Desativa o adblock e a VPN (podem bloquear a validação), vê o anúncio até ao fim e tenta abrir a pasta outra vez.\n\n[Motivo: '+why+']','Voltar',()=>{$('#msg').classList.remove('on');route()});return true}
+    aviso('Você não confirmou o anúncio. Desative o adblock e a VPN (podem bloquear a validação), assista ao anúncio até o fim e tente abrir a pasta de novo.\n\n[Motivo: '+why+']','Voltar',()=>{$('#msg').classList.remove('on');route()});return true}
   if(s<total(p)){
-    aviso(`Anúncio ${s} de ${total(p)} concluído. A abrir o próximo…`,'Continuar',()=>irPasso(p,s+1));
+    aviso(`Anúncio ${s} de ${total(p)} concluído. Abrindo o próximo…`,'Continuar',()=>irPasso(p,s+1));
     setTimeout(()=>irPasso(p,s+1),1800);return true}
   const u=lerLS(LS);u[p.nome]=horas()>0?Date.now()+horas()*36e5:Number.MAX_SAFE_INTEGER;gravaLS(LS,u);
   try{localStorage.removeItem(PEND)}catch(_){}
@@ -119,8 +121,8 @@ function abrirPasta(p){
   irPasso(p,1)}
 function home(){
   cur=null;$('#back').hidden=true;m.innerHTML='';
-  if(!data.pastas.length){m.innerHTML='<p class="empty">Ainda não há pastas. Adiciona-as em gallery.json.</p>';return}
-  if(data.pastas.some(p=>total(p)>0))m.insertAdjacentHTML('beforeend','<p class="note">Desbloqueias cada pasta apenas uma vez. Depois de desbloqueada, não precisas de a desbloquear mais.</p>');
+  if(!data.pastas.length){m.innerHTML='<p class="empty">Ainda não há pastas. Adicione-as no gallery.json.</p>';return}
+  if(data.pastas.some(p=>total(p)>0))m.insertAdjacentHTML('beforeend','<p class="note">Você desbloqueia cada pasta apenas uma vez. Depois de desbloqueada, não precisa desbloquear de novo.</p>');
   const g=document.createElement('div');g.className='grid';
   data.pastas.forEach((p,n)=>{
     const b=document.createElement('button');b.className='stack';
@@ -149,7 +151,7 @@ function route(){
   const h=decodeURIComponent(location.hash.slice(1));
   const p=data.pastas.find(x=>x.nome===h);
   closeLb();
-  if(p&&!livre(p)){history.replaceState(null,'',location.pathname);home();$('#t').textContent=data.titulo;m.insertAdjacentHTML('afterbegin','<p class="note">Esta pasta está bloqueada. Clica nela para a desbloquear.</p>');return}
+  if(p&&!livre(p)){history.replaceState(null,'',location.pathname);home();$('#t').textContent=data.titulo;m.insertAdjacentHTML('afterbegin','<p class="note">Esta pasta está bloqueada. Clique nela para desbloquear.</p>');return}
   p?folder(p):home();
   $('#t').textContent=p?p.nome:data.titulo;document.title=(p?p.nome+' · ':'')+data.titulo;scrollTo(0,0)}
 function open(n){
@@ -157,7 +159,7 @@ function open(n){
   const s=$('#stage');s.innerHTML='';freeBlob();const my=++tok;
   $('#cap').textContent='';
   if(isVid(i)){
-    $('#cap').textContent='A carregar vídeo…';
+    $('#cap').textContent='Carregando vídeo…';
     const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.disablePictureInPicture=true;
     v.setAttribute('controlsList','nodownload noremoteplayback');v.style.pointerEvents='auto';
     const w=document.createElement('div');w.className='vw';
@@ -171,6 +173,12 @@ function open(n){
   }else s.append(media(i,''));
   lb.classList.add('on');$('#x').focus()}
 function freeBlob(){if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}}
+function visitas(){ // contador de visitas (precisa de "contador_url" no gallery.json)
+  const u=(data.contador_url||'').replace(/\/$/,'');if(!u)return;
+  let novo=false;try{novo=!sessionStorage.getItem('gal_v');sessionStorage.setItem('gal_v','1')}catch(_){}
+  fetch(u+(novo?'/api/visita':'/api/visitas'),{method:novo?'POST':'GET'}).then(r=>r.json()).then(d=>{
+    if(typeof d.total!=='number')return;
+    const e=$('#vis');e.textContent='👁 '+d.total.toLocaleString('pt-BR')+(d.total===1?' visita':' visitas');e.hidden=false}).catch(()=>{})}
 function closeLb(){tok++;lb.classList.remove('on');$('#stage').innerHTML='';freeBlob()}
 $('#x').onclick=closeLb;$('#pv').onclick=()=>open(idx-1);$('#nx').onclick=()=>open(idx+1);
 $('#back').onclick=()=>{location.hash=''};
@@ -186,7 +194,7 @@ addEventListener('keydown',e=>{if(e.key==='PrintScreen'||(e.metaKey&&e.shiftKey&
 ['contextmenu','dragstart','copy'].forEach(ev=>addEventListener(ev,e=>e.preventDefault()));
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['s','u','p'].includes(e.key.toLowerCase()))e.preventDefault()});
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler gallery.json. Se abriste o ficheiro diretamente, usa um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas()});
 </script>
 </body>
 </html>
