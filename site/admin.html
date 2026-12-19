@@ -19,7 +19,8 @@ let cfg=JSON.parse(localStorage.getItem('adm_cfg')||'null'),g=null,gsha=null;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say=t=>{const e=$('#st');e.textContent=t;e.style.display=t?'block':'none'};
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+path+(o.method?'':'?ref='+cfg.branch+'&t='+Date.now()),{...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j});
+const BASE='site/';
+const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+BASE+path+(o.method?'':'?ref='+cfg.branch+'&t='+Date.now()),{...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j});
 const put=(path,b64,msg,sha)=>api(path,{method:'PUT',body:JSON.stringify({message:msg,content:b64,branch:cfg.branch,...(sha?{sha}:{})})});
 const toB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
 async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));g.pastas=g.pastas||[]}
