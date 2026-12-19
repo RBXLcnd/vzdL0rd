@@ -173,8 +173,8 @@ function open(n){
   }else s.append(media(i,''));
   lb.classList.add('on');$('#x').focus()}
 function freeBlob(){if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}}
-function visitas(){ // contador de visitas (precisa de "contador_url" no gallery.json)
-  const u=(data.contador_url||'').replace(/\/$/,'');if(!u)return;
+function visitas(){ // contador de visitas
+  const u=(data.contador_url||'').replace(/\/$/,''); // vazio = o próprio site
   let novo=false;try{novo=!sessionStorage.getItem('gal_v');sessionStorage.setItem('gal_v','1')}catch(_){}
   fetch(u+(novo?'/api/visita':'/api/visitas'),{method:novo?'POST':'GET'}).then(r=>r.json()).then(d=>{
     if(typeof d.total!=='number')return;
