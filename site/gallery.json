@@ -2,5 +2,11 @@
   "titulo": "Galeria",
   "linkvertise_id": 11399171,
   "validade_horas": 0,
-  "pastas": []
+  "pastas": [
+    {
+      "nome": "Yuri Meireles",
+      "anuncios": 1,
+      "itens": []
+    }
+  ]
 }
