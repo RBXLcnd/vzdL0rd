@@ -6,7 +6,14 @@
     {
       "nome": "Yuri Meireles",
       "anuncios": 1,
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/yuri-meireles/mxurt9wx1.dat",
+          "capa": "media/yuri-meireles/mxurt9wx1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ]
 }
