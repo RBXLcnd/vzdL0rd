@@ -120,6 +120,7 @@ function abrirPasta(p){
 function home(){
   cur=null;$('#back').hidden=true;m.innerHTML='';
   if(!data.pastas.length){m.innerHTML='<p class="empty">Ainda não há pastas. Adiciona-as em gallery.json.</p>';return}
+  if(data.pastas.some(p=>total(p)>0))m.insertAdjacentHTML('beforeend','<p class="note">Desbloqueias cada pasta apenas uma vez. Depois de desbloqueada, não precisas de a desbloquear mais.</p>');
   const g=document.createElement('div');g.className='grid';
   data.pastas.forEach((p,n)=>{
     const b=document.createElement('button');b.className='stack';
