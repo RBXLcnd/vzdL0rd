@@ -15,7 +15,12 @@ button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{ba
 <h1>Admin</h1><div id="app"></div><div id="st" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
-let cfg=JSON.parse(localStorage.getItem('adm_cfg')||'null'),g=null,gsha=null;
+let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
+const _en=new TextEncoder(),_b64e=u=>btoa(String.fromCharCode(...u)),_b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function _key(pw,salt){const k=await crypto.subtle.importKey('raw',_en.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await _key(pw,salt),_en.encode(JSON.stringify(obj))));return _b64e(new Uint8Array([...salt,...iv,...ct]))}
+async function unseal(txt,pw){const u=_b64d(txt.trim());return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},await _key(pw,u.slice(0,16)),u.slice(28))))}
+async function saveVault(){const txt=await seal(cfg,PW);let sha;try{sha=(await api('admin-cfg.txt')).sha}catch(_){}await put('admin-cfg.txt',btoa(txt),'Atualizar acesso',sha)}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say=t=>{const e=$('#st');e.textContent=t;e.style.display=t?'block':'none'};
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -60,11 +65,16 @@ function draw(){app.innerHTML='<div class="box"><h2>Nova pasta</h2><div class="r
   app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const p=g.pastas[b.dataset.d];if(!confirm('Apagar a pasta "'+p.nome+'" e tudo lá dentro?'))return;
     g.pastas.splice(b.dataset.d,1);draw();await saveG();say('A apagar ficheiros…');for(const it of p.itens){await delFile(it.src);if(it.capa)await delFile(it.capa)}say('')});
   $('#out').onclick=()=>{sessionStorage.clear();localStorage.removeItem('adm_cfg');location.reload()}}
-function setup(){app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><button id="go">Ligar</button></div>';
+function setup(){app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><label class="mut" style="display:block;margin:.6rem 0"><input type="checkbox" id="vt" checked> Guardar o acesso cifrado com o teu código, para entrar só com o código em qualquer aparelho</label><button id="go">Ligar</button></div>';
   $('#go').onclick=async()=>{cfg={repo:$('#rp').value.trim(),branch:$('#br').value.trim()||'main',token:$('#tk').value.trim()};
-    try{say('A ligar…');await loadG();localStorage.setItem('adm_cfg',JSON.stringify(cfg));say('');draw()}catch(e){say('Erro: '+e.message)}}}
+    let ve='';try{say('A ligar…');await loadG();localStorage.setItem('adm_cfg',JSON.stringify(cfg));
+      if($('#vt').checked&&PW){try{say('A guardar o acesso cifrado…');await saveVault()}catch(e){ve='Ligado, mas não consegui guardar o acesso cifrado: '+e.message}}
+      say(ve);draw()}catch(e){say('Erro: '+e.message)}}}
 async function start(){if(!cfg)return setup();try{say('A carregar…');await loadG();say('');draw()}catch(e){say('Erro: '+e.message);setup()}}
 function login(){app.innerHTML='<div class="box"><h2>Entrar</h2><div class="row"><input id="pw" type="password" placeholder="Código"><button id="ok">Entrar</button></div></div>';
-  const go=async()=>{if(await sha256($('#pw').value)===HASH){sessionStorage.setItem('adm_ok','1');start()}else say('Código errado.')};$('#ok').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()}}
-sessionStorage.getItem('adm_ok')?start():login();
+  const go=async()=>{const pw=$('#pw').value;if(await sha256(pw)!==HASH)return say('Código errado.');
+    PW=pw;sessionStorage.setItem('adm_ok','1');
+    if(!cfg){try{say('A abrir…');const r=await fetch('admin-cfg.txt',{cache:'no-store'});if(r.ok){cfg=await unseal(await r.text(),pw);sessionStorage.setItem('adm_s',JSON.stringify(cfg))}}catch(_){cfg=null}say('')}
+    start()};$('#ok').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()}}
+sessionStorage.getItem('adm_ok')&&cfg?start():login();
 </script></body></html>
