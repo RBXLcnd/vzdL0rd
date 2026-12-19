@@ -14,7 +14,7 @@ body.hide main,body.hide #lb{visibility:hidden}
 body.hide::after{content:'Conteúdo protegido. Volta a esta janela para ver.';position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:2rem;background:var(--bg);color:var(--mut);z-index:99}
 *{box-sizing:border-box}
 .stack em{display:block;font-style:normal;font-size:.85rem;color:var(--acc);margin-top:.15rem}
-#msg{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
+#msg{white-space:pre-line;position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
 #msg.on{display:grid}
 #msg button{margin-top:1rem;font:inherit;background:var(--acc);color:var(--bg);border:0;border-radius:4px;padding:.5rem 1.2rem;cursor:pointer}
 .note{background:var(--card);border-radius:4px;padding:.6rem 1rem;margin:0 0 1.5rem;max-width:60ch}
@@ -94,8 +94,14 @@ function aoVoltar(){ // chamado ao carregar: processa o regresso do Linkvertise
   const q=new URLSearchParams(location.search);if(!q.has('lv'))return false;
   const p=data.pastas.find(x=>x.nome===q.get('lv')),s=+q.get('s'),pend=lerLS(PEND);
   history.replaceState(null,'',location.pathname);
-  if(!p||!pend.p||pend.p!==p.nome||pend.s!==s||Date.now()-pend.t<MIN_MS){
-    aviso('Não foi possível validar o anúncio. Tenta abrir a pasta outra vez.','Voltar',()=>{$('#msg').classList.remove('on');route()});return true}
+  let why='';
+  if(!p)why='pasta não encontrada';
+  else if(!pend.p)why='sem registo guardado (o browser perdeu o passo ou o endereço mudou)';
+  else if(pend.p!==p.nome)why='pasta diferente da pedida';
+  else if(pend.s!==s)why='passo diferente (esperado '+pend.s+', recebido '+s+')';
+  else if(Date.now()-pend.t<MIN_MS)why='anúncio passado demasiado depressa ('+Math.round((Date.now()-pend.t)/1000)+'s, mínimo '+MIN_MS/1000+'s)';
+  if(why){
+    aviso('Não confirmaste o anúncio. Desativa o adblock e a VPN (podem bloquear a validação), vê o anúncio até ao fim e tenta abrir a pasta outra vez.\n\n[Motivo: '+why+']','Voltar',()=>{$('#msg').classList.remove('on');route()});return true}
   if(s<total(p)){
     aviso(`Anúncio ${s} de ${total(p)} concluído. A abrir o próximo…`,'Continuar',()=>irPasso(p,s+1));
     setTimeout(()=>irPasso(p,s+1),1800);return true}
