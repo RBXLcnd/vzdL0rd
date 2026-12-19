@@ -18,7 +18,14 @@
     {
       "nome": "Bernardo Cacella",
       "anuncios": 1,
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/bernardo-cacella/mxuru4vl1.dat",
+          "capa": "media/bernardo-cacella/mxuru4vl1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ]
 }
