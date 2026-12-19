@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galeria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8e6e1;--fg:#22252b;--mut:#6d7078;--card:#d9d6cf;--acc:#2f4bff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#ecebe7;--mut:#9a9ca3;--card:#2a2d34;--acc:#8fa0ff;color-scheme:dark}}
+@media print{body{display:none!important}}
+body.hide main,body.hide #lb{visibility:hidden}
+body.hide::after{content:'Conteúdo protegido. Volta a esta janela para ver.';position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:2rem;background:var(--bg);color:var(--mut);z-index:99}
+*{box-sizing:border-box}
+.stack em{display:block;font-style:normal;font-size:.85rem;color:var(--acc);margin-top:.15rem}
+#msg{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
+#msg.on{display:grid}
+#msg button{margin-top:1rem;font:inherit;background:var(--acc);color:var(--bg);border:0;border-radius:4px;padding:.5rem 1.2rem;cursor:pointer}
+.note{background:var(--card);border-radius:4px;padding:.6rem 1rem;margin:0 0 1.5rem;max-width:60ch}
+.ph{display:grid;place-items:center;width:100%;height:100%;min-height:8rem;aspect-ratio:16/9;background:var(--card);color:var(--mut);font-size:2rem}
+img,video{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+img{pointer-events:none}
+#lb video::-webkit-media-controls-enclosure{overflow:hidden}
+.tile video{pointer-events:none}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 1rem/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+header{padding:clamp(1.5rem,5vw,3.5rem) clamp(1rem,5vw,3.5rem) 1rem;display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap}
+h1{margin:0;font-weight:700;font-size:clamp(2rem,6vw,4rem);letter-spacing:-.03em;line-height:1}
+.back{background:none;border:0;color:var(--acc);font:inherit;cursor:pointer;padding:0}
+.count{color:var(--mut)}
+main{padding:1rem clamp(1rem,5vw,3.5rem) 4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:2rem 1.5rem}
+.stack{all:unset;cursor:pointer;display:block;position:relative}
+.stack:focus-visible,.tile:focus-visible{outline:3px solid var(--acc);outline-offset:4px}
+.stack .pile{position:relative;aspect-ratio:4/3;margin-bottom:.7rem}
+.stack .pile>*{position:absolute;inset:0;border-radius:4px;background:var(--card)}
+.stack .pile>.b2{transform:rotate(-4deg)}
+.stack .pile>.b1{transform:rotate(3deg)}
+.stack .pile>.top{overflow:hidden;transition:transform .2s}
+.stack:hover .pile>.top{transform:translateY(-4px)}
+.stack strong{display:block;font-size:1.15rem}
+.stack span{color:var(--mut);font-size:.9rem}
+.thumb{width:100%;height:100%;object-fit:cover;display:block}
+.masonry{columns:230px;column-gap:1rem}
+.tile{all:unset;cursor:pointer;display:block;position:relative;margin:0 0 1rem;break-inside:avoid;border-radius:4px;overflow:hidden;background:var(--card)}
+.tile img,.tile video{width:100%;display:block}
+.tile .play{position:absolute;right:.6rem;bottom:.6rem;background:rgba(0,0,0,.65);color:#fff;border-radius:99px;padding:.1rem .6rem;font-size:.8rem}
+.empty{color:var(--mut);max-width:40ch}
+#lb{position:fixed;inset:0;background:rgba(10,11,14,.94);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:9;padding:3rem 1rem 1rem}
+#lb.on{display:flex}
+#lb img,#lb video{max-width:100%;max-height:82vh;border-radius:4px}
+#cap{color:#ddd;margin-top:.8rem;min-height:1.5em}
+#lb button{position:absolute;background:none;border:0;color:#fff;font-size:2.2rem;cursor:pointer;padding:.5rem 1rem}
+#x{top:.5rem;right:.5rem}#pv{left:.3rem;top:50%}#nx{right:.3rem;top:50%}
+</style>
+</head>
+<body>
+<header><h1 id="t">Galeria</h1><button class="back" id="back" hidden>‹ Todas as pastas</button></header>
+<main id="m"></main>
+<div id="msg" role="status"><div><p id="msgt"></p><button id="msgb" hidden></button></div></div>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Visualizador">
+  <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Seguinte">›</button>
+  <div id="stage"></div><div id="cap"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s), m=$('#m'), lb=$('#lb');
+let data={titulo:'Galeria',pastas:[]}, cur=null, idx=0;
+const isVid=i=>i.tipo==='video';
+const media=(i,cls='thumb')=>{
+  let e;
+  if(isVid(i)&&!i.capa){e=document.createElement('div');e.className='ph '+cls;e.textContent='▶';return e}
+  e=document.createElement('img');e.src=encodeURI(isVid(i)?i.capa:i.src);e.draggable=false;e.loading='lazy';e.alt='';
+  if(cls)e.className=cls;return e};
+let blobUrl=null,tok=0;
+
+/* ---- Linkvertise: cada pasta pede N anúncios (campo "anuncios" no gallery.json) ---- */
+const LS='gal_unlock', PEND='gal_pend', MIN_MS=6000;
+const lvId=()=>data.linkvertise_id, horas=()=>data.validade_horas??0; // 0 = para sempre
+const total=p=>p.anuncios??1;
+const lerLS=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(_){return{}}};
+const gravaLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
+const livre=p=>total(p)===0||(lerLS(LS)[p.nome]||0)>Date.now();
+function lvLink(destino){ // link dinâmico: o destino vai em base64 no parâmetro r
+  const b64=btoa(encodeURI(destino));
+  return `https://link-to.net/${lvId()}/${(Math.random()*1000).toFixed(10)}/dynamic?r=${encodeURIComponent(b64)}`}
+function irPasso(p,passo){
+  const volta=location.origin+location.pathname+'?lv='+encodeURIComponent(p.nome)+'&s='+passo;
+  gravaLS(PEND,{p:p.nome,s:passo,t:Date.now()});
+  location.href=lvLink(volta)}
+function aviso(txt,btn,fn){
+  $('#msgt').textContent=txt;const b=$('#msgb');b.hidden=!btn;if(btn){b.textContent=btn;b.onclick=fn}
+  $('#msg').classList.add('on')}
+function aoVoltar(){ // chamado ao carregar: processa o regresso do Linkvertise
+  const q=new URLSearchParams(location.search);if(!q.has('lv'))return false;
+  const p=data.pastas.find(x=>x.nome===q.get('lv')),s=+q.get('s'),pend=lerLS(PEND);
+  history.replaceState(null,'',location.pathname);
+  if(!p||!pend.p||pend.p!==p.nome||pend.s!==s||Date.now()-pend.t<MIN_MS){
+    aviso('Não foi possível validar o anúncio. Tenta abrir a pasta outra vez.','Voltar',()=>{$('#msg').classList.remove('on');route()});return true}
+  if(s<total(p)){
+    aviso(`Anúncio ${s} de ${total(p)} concluído. A abrir o próximo…`,'Continuar',()=>irPasso(p,s+1));
+    setTimeout(()=>irPasso(p,s+1),1800);return true}
+  const u=lerLS(LS);u[p.nome]=horas()>0?Date.now()+horas()*36e5:Number.MAX_SAFE_INTEGER;gravaLS(LS,u);
+  try{localStorage.removeItem(PEND)}catch(_){}
+  location.hash=encodeURIComponent(p.nome);return false}
+function abrirPasta(p){
+  if(livre(p)){location.hash=encodeURIComponent(p.nome);return}
+  if(!lvId()){aviso('Falta o linkvertise_id no gallery.json.');return}
+  irPasso(p,1)}
+function home(){
+  cur=null;$('#back').hidden=true;m.innerHTML='';
+  if(!data.pastas.length){m.innerHTML='<p class="empty">Ainda não há pastas. Adiciona-as em gallery.json.</p>';return}
+  const g=document.createElement('div');g.className='grid';
+  data.pastas.forEach((p,n)=>{
+    const b=document.createElement('button');b.className='stack';
+    const nf=p.itens.filter(i=>!isVid(i)).length,nv=p.itens.length-nf;
+    b.innerHTML='<div class="pile"><div class="b2"></div><div class="b1"></div><div class="top"></div></div><strong></strong><span></span>';
+    b.querySelector('strong').textContent=p.nome;
+    b.querySelector('span').textContent=[nf&&nf+(nf>1?' fotos':' foto'),nv&&nv+(nv>1?' vídeos':' vídeo')].filter(Boolean).join(' e ')||'Vazia';
+    if(p.itens[0])b.querySelector('.top').append(media(p.itens[0]));
+    const e=document.createElement('em');
+    e.textContent=total(p)===0?'':livre(p)?'Desbloqueada':'Bloqueada: '+total(p)+(total(p)>1?' anúncios':' anúncio');
+    if(e.textContent)b.append(e);
+    b.onclick=()=>abrirPasta(p);
+    g.append(b)});
+  m.append(g)}
+function folder(p){
+  cur=p;$('#back').hidden=false;m.innerHTML='';
+  if(!p.itens.length){m.innerHTML='<p class="empty">Esta pasta está vazia.</p>';return}
+  const g=document.createElement('div');g.className='masonry';
+  p.itens.forEach((i,n)=>{
+    const b=document.createElement('button');b.className='tile';b.append(media(i,''));
+    if(isVid(i))b.insertAdjacentHTML('beforeend','<span class="play">▶ vídeo</span>');
+    b.setAttribute('aria-label',isVid(i)?'Abrir vídeo':'Abrir foto');
+    b.onclick=()=>open(n);g.append(b)});
+  m.append(g)}
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1));
+  const p=data.pastas.find(x=>x.nome===h);
+  closeLb();
+  if(p&&!livre(p)){history.replaceState(null,'',location.pathname);home();$('#t').textContent=data.titulo;m.insertAdjacentHTML('afterbegin','<p class="note">Esta pasta está bloqueada. Clica nela para a desbloquear.</p>');return}
+  p?folder(p):home();
+  $('#t').textContent=p?p.nome:data.titulo;document.title=(p?p.nome+' · ':'')+data.titulo;scrollTo(0,0)}
+function open(n){
+  idx=(n+cur.itens.length)%cur.itens.length;const i=cur.itens[idx];
+  const s=$('#stage');s.innerHTML='';freeBlob();const my=++tok;
+  $('#cap').textContent='';
+  if(isVid(i)){
+    $('#cap').textContent='A carregar vídeo…';
+    const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.disablePictureInPicture=true;
+    v.setAttribute('controlsList','nodownload noremoteplayback');v.style.pointerEvents='auto';s.append(v);
+    fetch(encodeURI(i.src)).then(r=>r.arrayBuffer()).then(buf=>{
+      if(my!==tok)return;
+      blobUrl=URL.createObjectURL(new Blob([buf],{type:i.mime||'video/mp4'}));
+      v.src=blobUrl;$('#cap').textContent=''
+    }).catch(()=>{if(my===tok)$('#cap').textContent='Não foi possível carregar o vídeo.'})
+  }else s.append(media(i,''));
+  lb.classList.add('on');$('#x').focus()}
+function freeBlob(){if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}}
+function closeLb(){tok++;lb.classList.remove('on');$('#stage').innerHTML='';freeBlob()}
+$('#x').onclick=closeLb;$('#pv').onclick=()=>open(idx-1);$('#nx').onclick=()=>open(idx+1);
+$('#back').onclick=()=>{location.hash=''};
+lb.onclick=e=>{if(e.target===lb)closeLb()};
+addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;
+  if(e.key==='Escape')closeLb();if(e.key==='ArrowLeft')open(idx-1);if(e.key==='ArrowRight')open(idx+1)});
+addEventListener('hashchange',route);
+const hide=v=>document.body.classList.toggle('hide',v);
+addEventListener('blur',()=>hide(true));addEventListener('focus',()=>hide(false));
+document.addEventListener('visibilitychange',()=>hide(document.hidden));
+addEventListener('keyup',e=>{if(e.key==='PrintScreen'){try{navigator.clipboard.writeText('')}catch(_){}hide(true);setTimeout(()=>hide(false),1500)}});
+addEventListener('keydown',e=>{if(e.key==='PrintScreen'||(e.metaKey&&e.shiftKey&&['3','4','5','s'].includes(e.key.toLowerCase()))){hide(true);setTimeout(()=>hide(false),1500)}});
+['contextmenu','dragstart','copy'].forEach(ev=>addEventListener(ev,e=>e.preventDefault()));
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['s','u','p'].includes(e.key.toLowerCase()))e.preventDefault()});
+fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
+  m.innerHTML='<p class="empty">Não consegui ler gallery.json. Se abriste o ficheiro diretamente, usa um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo});
+</script>
+</body>
+</html>

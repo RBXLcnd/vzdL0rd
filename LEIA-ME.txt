@@ -1,0 +1,41 @@
+GALERIA - COMO USAR
+===================
+
+O QUE TEM CADA PASTA
+  site/          -> é isto que vai para o GitHub (index.html, admin.html, gallery.json)
+  ferramentas/   -> marca.py fica SÓ no teu computador, não o ponhas no GitHub
+
+1) PÔR NO GITHUB
+  - Cria um repositório novo (pode ser privado).
+  - Carrega para lá os 3 ficheiros que estão dentro da pasta "site".
+
+2) PÔR NO RENDER
+  - Render > New > Static Site > liga o repositório.
+  - Build Command: deixa vazio. Publish Directory: .
+  - O site fica em nome.onrender.com
+
+3) ENTRAR NO ADMIN
+  - Abre nome.onrender.com/admin.html
+  - Código de acesso: o que combinámos.
+  - Na 1.ª vez pede o repositório (utilizador/nome) e um token do GitHub:
+    GitHub > Settings > Developer settings > Fine-grained tokens
+    Só para este repositório, permissão "Contents: Read and write".
+
+4) USAR
+  - Cria pastas, define quantos anúncios do Linkvertise cada uma pede (0 = livre).
+  - Envia fotos: o painel põe a marca vzdL0rd sozinho.
+  - Envia vídeos: antes passa-os pelo marca.py (ver abaixo), porque o painel não
+    consegue pôr marca nos vídeos. Até ~25 MB por ficheiro.
+  - O Render demora uns minutos a publicar cada alteração.
+
+5) MARCA DE ÁGUA NOS VÍDEOS (marca.py)
+  - Instala:  pip install pillow   e o ffmpeg
+  - Com uma pasta de vídeos:  python marca.py PASTA_DE_VIDEOS SAIDA --dat
+    (copia para SAIDA e não mexe nos originais)
+  - Depois envia os ficheiros .dat de SAIDA pelo admin.
+
+CUIDADOS
+  - Guarda sempre os originais sem marca noutro sítio (disco externo ou cloud).
+  - O desbloqueio dos anúncios é guardado no browser: noutro aparelho passam outra vez.
+  - Nada disto impede 100% downloads, prints ou o bypass do Linkvertise.
+  - O token do GitHub não se partilha com ninguém.

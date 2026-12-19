@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin</title>
+<style>
+:root{--bg:#e8e6e1;--fg:#22252b;--mut:#6d7078;--card:#d9d6cf;--acc:#2f4bff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#ecebe7;--mut:#9a9ca3;--card:#2a2d34;--acc:#8fa0ff;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:400 1rem/1.5 system-ui,sans-serif;padding:clamp(1rem,4vw,2.5rem);max-width:760px;margin-inline:auto}
+h1{margin:0 0 1rem;letter-spacing:-.02em}h2{margin:0 0 .5rem;font-size:1.1rem}
+input,button{font:inherit;padding:.5rem .7rem;border-radius:4px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}
+button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{background:none;color:var(--acc);padding:.2rem .5rem}
+.box{background:var(--card);border-radius:6px;padding:1rem;margin:0 0 1rem}.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
+.it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}.mut{color:var(--mut);font-size:.9rem}
+#st{position:sticky;bottom:0;background:var(--acc);color:var(--bg);padding:.5rem 1rem;border-radius:4px;display:none}
+</style></head><body>
+<h1>Admin</h1><div id="app"></div><div id="st" role="status"></div>
+<script>
+const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
+let cfg=JSON.parse(localStorage.getItem('adm_cfg')||'null'),g=null,gsha=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=t=>{const e=$('#st');e.textContent=t;e.style.display=t?'block':'none'};
+const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+path+(o.method?'':'?ref='+cfg.branch+'&t='+Date.now()),{...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j});
+const put=(path,b64,msg,sha)=>api(path,{method:'PUT',body:JSON.stringify({message:msg,content:b64,branch:cfg.branch,...(sha?{sha}:{})})});
+const toB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
+async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));g.pastas=g.pastas||[]}
+async function saveG(){say('A guardar…');const r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha);gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
+async function delFile(p){try{const j=await api(p);await api(p,{method:'DELETE',body:JSON.stringify({message:'Apagar '+p,sha:j.sha,branch:cfg.branch})})}catch(_){}}
+function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);
+  x.save();x.font='bold '+f+'px Arial,sans-serif';x.fillStyle='rgba(255,255,255,.24)';x.textBaseline='top';
+  const px=x.measureText(T).width*1.9,py=f*4.2,D=Math.hypot(w,h);x.translate(w/2,h/2);x.rotate(-Math.PI/6);
+  for(let j=0,y=-D;y<D;y+=py,j++)for(let a=-D;a<D;a+=px)x.fillText(T,a+(j%2?px/2:0),y);x.restore();
+  const f2=Math.max(24,L/12|0);x.font='bold '+f2+'px Arial,sans-serif';x.textBaseline='alphabetic';
+  const X=w-x.measureText(T).width-L/40,Y=h-L/30;x.fillStyle='rgba(0,0,0,.43)';x.fillText(T,X+2,Y+2);x.fillStyle='rgba(255,255,255,.6)';x.fillText(T,X,Y)}
+const jpg=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.88));
+async function foto(f){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);wm(c);return jpg(c)}
+const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(f);
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onerror=()=>no(new Error('Não consegui ler o vídeo '+f.name));
+  v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
+const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'pasta';
+async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0;
+  try{for(const f of files){n++;say('A enviar '+n+' de '+files.length+': '+f.name);const id=Date.now().toString(36)+n;
+    if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg';await put(s,await toB64(await foto(f)),'Adicionar foto');p.itens.push({tipo:'foto',src:s})}
+    else if(f.type.startsWith('video/')){const s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg';
+      await put(c,await toB64(await capa(f)),'Adicionar capa');await put(s,await toB64(f),'Adicionar vídeo');
+      p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type})}}
+    await saveG()}catch(e){say('Erro: '+e.message);await saveG().catch(()=>{})}draw()}
+function draw(){app.innerHTML='<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+  g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+'</h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div>'+
+  '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
+  p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
+  '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
+  $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,itens:[]});draw();await saveG()};
+  app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{g.pastas[e.dataset.a].anuncios=+e.value;await saveG()});
+  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f])});
+  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];if(!confirm('Apagar este ficheiro?'))return;
+    g.pastas[i].itens.splice(k,1);draw();await saveG();await delFile(it.src);if(it.capa)await delFile(it.capa)});
+  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const p=g.pastas[b.dataset.d];if(!confirm('Apagar a pasta "'+p.nome+'" e tudo lá dentro?'))return;
+    g.pastas.splice(b.dataset.d,1);draw();await saveG();say('A apagar ficheiros…');for(const it of p.itens){await delFile(it.src);if(it.capa)await delFile(it.capa)}say('')});
+  $('#out').onclick=()=>{sessionStorage.clear();localStorage.removeItem('adm_cfg');location.reload()}}
+function setup(){app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><button id="go">Ligar</button></div>';
+  $('#go').onclick=async()=>{cfg={repo:$('#rp').value.trim(),branch:$('#br').value.trim()||'main',token:$('#tk').value.trim()};
+    try{say('A ligar…');await loadG();localStorage.setItem('adm_cfg',JSON.stringify(cfg));say('');draw()}catch(e){say('Erro: '+e.message)}}}
+async function start(){if(!cfg)return setup();try{say('A carregar…');await loadG();say('');draw()}catch(e){say('Erro: '+e.message);setup()}}
+function login(){app.innerHTML='<div class="box"><h2>Entrar</h2><div class="row"><input id="pw" type="password" placeholder="Código"><button id="ok">Entrar</button></div></div>';
+  const go=async()=>{if(await sha256($('#pw').value)===HASH){sessionStorage.setItem('adm_ok','1');start()}else say('Código errado.')};$('#ok').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()}}
+sessionStorage.getItem('adm_ok')?start():login();
+</script></body></html>
