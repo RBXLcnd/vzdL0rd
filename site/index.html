@@ -81,7 +81,7 @@ const lerLS=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(_){re
 const gravaLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
 const livre=p=>total(p)===0||(lerLS(LS)[p.nome]||0)>Date.now();
 function lvLink(destino){ // link dinâmico: o destino vai em base64 no parâmetro r
-  const b64=btoa(encodeURI(destino));
+  const b64=btoa(destino);
   return `https://link-to.net/${lvId()}/${(Math.random()*1000).toFixed(10)}/dynamic?r=${encodeURIComponent(b64)}`}
 function irPasso(p,passo){
   const volta=location.origin+location.pathname+'?lv='+encodeURIComponent(p.nome)+'&s='+passo;
@@ -92,7 +92,7 @@ function aviso(txt,btn,fn){
   $('#msg').classList.add('on')}
 function aoVoltar(){ // chamado ao carregar: processa o regresso do Linkvertise
   const q=new URLSearchParams(location.search);if(!q.has('lv'))return false;
-  const p=data.pastas.find(x=>x.nome===q.get('lv')),s=+q.get('s'),pend=lerLS(PEND);
+  const lvn=q.get('lv'),p=data.pastas.find(x=>x.nome===lvn)||data.pastas.find(x=>{try{return x.nome===decodeURIComponent(lvn)}catch(_){return false}}),s=+q.get('s'),pend=lerLS(PEND);
   history.replaceState(null,'',location.pathname);
   let why='';
   if(!p)why='pasta não encontrada';
