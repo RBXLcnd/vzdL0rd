@@ -108,11 +108,6 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 #lb button:hover{opacity:1;background:rgba(255,255,255,.2)}
 #x{top:.7rem;right:.8rem}#pv{left:.8rem;top:50%;margin-top:-1.5rem}#nx{right:.8rem;top:50%;margin-top:-1.5rem}
 #pv:hover{transform:translateX(-3px)}#nx:hover{transform:translateX(3px)}
-.vw{position:relative;display:inline-block;line-height:0;max-width:100%}
-.vw .wm{position:absolute;inset:0;pointer-events:none;overflow:hidden;font-weight:700;color:#fff;text-shadow:1px 1px 3px rgba(0,0,0,.6);line-height:1;user-select:none}
-.vw .wc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:min(14vw,11vh);opacity:.2}
-.vw .wk{position:absolute;font-size:min(5vw,4vh);opacity:.6;animation:wmv 12s infinite}
-@keyframes wmv{0%,33%{top:4%;left:3%;right:auto;bottom:auto}33.01%,66%{top:4%;right:3%;left:auto;bottom:auto}66.01%,100%{bottom:12%;right:3%;top:auto;left:auto}}
 
 /* ---- mensagem de anúncio ---- */
 #msg{white-space:pre-line;position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
@@ -345,9 +340,7 @@ function open(n){
     const v=document.createElement('video');v.controls=true;v.autoplay=true;v.playsInline=true;v.disablePictureInPicture=true;v.preload='auto';
     if(i.capa)v.poster=encodeURI(i.capa);
     v.setAttribute('controlsList','nodownload noremoteplayback');v.style.pointerEvents='auto';
-    const w=document.createElement('div');w.className='vw';
-    w.innerHTML='<div class="wm"><div class="wc">vzdL0rd</div><div class="wk">vzdL0rd</div></div>';
-    w.prepend(v);s.append(w);
+    s.append(v);
     let blob=false;
     const viaBlob=()=>{ // plano B: se não tocar direto, descarrega o ficheiro todo e toca daí
       blob=true;$('#cap').textContent='Carregando vídeo…';
