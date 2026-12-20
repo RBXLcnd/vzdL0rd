@@ -77,7 +77,14 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/richas/mxv9g3qk1.dat",
+          "capa": "media/richas/mxv9g3qk1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
