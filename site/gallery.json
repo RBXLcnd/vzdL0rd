@@ -36,7 +36,14 @@
     {
       "nome": "5v1 cascavel",
       "anuncios": 1,
-      "itens": [],
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/5v1-cascavel/mxvf80z71.dat",
+          "capa": "media/5v1-cascavel/mxvf80z71-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ],
       "tags": [
         "Sexo"
       ]
