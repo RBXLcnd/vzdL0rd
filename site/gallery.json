@@ -52,7 +52,9 @@
       "nome": "Mellace",
       "anuncios": 1,
       "criada": "2026-12-20T02:42:23.815Z",
-      "tags": [],
+      "tags": [
+        "Homem"
+      ],
       "itens": [
         {
           "tipo": "video",
