@@ -22,13 +22,16 @@ button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{ba
 .mb small{display:block;opacity:.65;font-size:.7rem}
 textarea{resize:vertical}
 #upb{position:sticky;top:0;z-index:20;background:var(--card);border-radius:6px;padding:.7rem 1rem;margin:0 0 1rem;box-shadow:0 2px 10px rgba(0,0,0,.3)}
-#upb .upt{display:flex;justify-content:space-between;gap:.8rem;font-size:.9rem;overflow-wrap:anywhere}
-#upb .upp{font-weight:700;white-space:nowrap}
-#upb .upbar{height:.65rem;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:.5rem}
-#upb .upbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+#upb .upt,.upw .upt{display:flex;justify-content:space-between;gap:.8rem;font-size:.9rem;overflow-wrap:anywhere}
+#upb .upp,.upw .upp{font-weight:700;white-space:nowrap}
+#upb .upbar,.upw .upbar{height:.65rem;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:.5rem}
+#upb .upbar i,.upw .upbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
 #upb[data-e=ok] .upbar i{background:#2e9d5b}#upb[data-e=erro] .upbar i{background:#d9534f}
+#fqb{margin:.6rem 0 .3rem}
+.upw[data-e=ind] .upbar i{width:100%!important;animation:upind 1.3s ease-in-out infinite}
+@keyframes upind{50%{opacity:.35}}
 </style></head><body>
-<h1>Admin</h1><div id="upb" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
+<h1>Admin</h1><div id="upb" class="upw" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
 let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
@@ -126,15 +129,28 @@ async function enviar(i,files){
   else{upFim(true,'Concluído: '+files.length+(files.length===1?' ficheiro enviado.':' ficheiros enviados.')+(fila?' '+fila+' vídeo(s) na fila: o servidor marca e publica sozinho, podes sair do site.':''));say('')}
   draw()}
 /* ---- Fila de vídeos ---- */
-let FQ={feitos:null},fqT=null;
+let FQ={feitos:null,ativa:false,tok:0},fqT=null;
+function fqBarra(a,espera){
+  let b=$('#fqb');
+  if(!a){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='fqb';b.className='upw';b.setAttribute('role','progressbar');b.setAttribute('aria-valuemin','0');b.setAttribute('aria-valuemax','100');
+    b.innerHTML='<div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div>';$('#fq').after(b)}
+  const marca=a.etapa==='A marcar',pc=Math.max(0,Math.min(100,Math.round(a.frac*100)));
+  const onde=a.pasta?'pasta «'+a.pasta+'»':a.src.split('/').pop();
+  b.dataset.e=a.frac>0?'':'ind';
+  b.querySelector('.upl').textContent=a.etapa+' · '+onde+(espera?' · +'+espera+' à espera':'');
+  let eta='';if(marca&&a.frac>.12&&a.seg>3){const f=Math.max(0,a.seg*(1-a.frac)/a.frac);eta=' · faltam ~'+(f<90?Math.max(1,Math.round(f))+' s':Math.round(f/60)+' min')}
+  b.querySelector('.upp').textContent=pc+'%'+eta;
+  b.querySelector('i').style.width=pc+'%';b.setAttribute('aria-valuenow',pc)}
 async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.getItem('adm_pw')))return;
   try{const r=await tkApi('/fila');
     if(!r.configurada){e.textContent='Ainda não configurada: faltam GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render (ver LEIA-ME).';return}
     e.textContent=((r.pendentes+r.aProcessar)?(r.pendentes+' à espera · '+r.aProcessar+' a marcar'):'Fila vazia')+' · '+r.feitos+' feitos · '+r.erros+' com erro'+(r.ultimosErros.length?' — '+r.ultimosErros.map(x=>x.src.split('/').pop()+': '+x.erro).join(' | '):'');
     $('#fqr').style.display=r.erros?'':'none';
+     FQ.ativa=(r.pendentes+r.aProcessar)>0;fqBarra(r.atual,r.pendentes);
     if(FQ.feitos!==null&&r.feitos>FQ.feitos)say('Há vídeos concluídos. Recarrega a página (F5) para os veres aqui.');
-    FQ.feitos=r.feitos}catch(x){e.textContent='Fila: '+x.message}}
-function filaInit(){clearInterval(fqT);filaPull();fqT=setInterval(filaPull,10000);
+    FQ.feitos=r.feitos}catch(x){FQ.ativa=false;e.textContent='Fila: '+x.message}}
+function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:10000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
   $('#fqa').onclick=async()=>{const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video').map(i=>i.src));
     if(!v.length)return say('Não há vídeos publicados.');
     if(!confirm('Pôr a marca de água nos '+v.length+' vídeo(s) já publicados?\n\nOs que já têm a marca (feita pelo servidor ou pelo marca.py novo) são saltados. Se algum foi marcado com o marca.py antigo, ficará com a marca duas vezes.\n\nO servidor trata de um de cada vez, em segundo plano.'))return;
