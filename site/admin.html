@@ -10,7 +10,7 @@ input,button,textarea{font:inherit;padding:.5rem .7rem;border-radius:4px;border:
 button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{background:none;color:var(--acc);padding:.2rem .5rem}
 .box{background:var(--card);border-radius:6px;padding:1rem;margin:0 0 1rem}.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
 .it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}.mut{color:var(--mut);font-size:.9rem}
-#st{position:sticky;bottom:0;background:var(--acc);color:var(--bg);padding:.5rem 1rem;border-radius:4px;display:none}
+#say{position:sticky;bottom:0;background:var(--acc);color:var(--bg);padding:.5rem 1rem;border-radius:4px;display:none}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;flex:1}
 .chip{background:none;color:var(--fg);border:1px solid var(--mut);border-radius:999px;padding:.25rem .8rem;font-size:.9rem}
 .chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
@@ -22,7 +22,7 @@ button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{ba
 .mb small{display:block;opacity:.65;font-size:.7rem}
 textarea{resize:vertical}
 </style></head><body>
-<h1>Admin</h1><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
+<h1>Admin</h1><div id="tkw"></div><div id="app"></div><div id="say" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
 let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
@@ -35,7 +35,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 // texto com o número de fotos e vídeos de uma pasta, ex.: "12 fotos e 3 vídeos"
 const contagem=p=>{const nf=p.itens.filter(i=>i.tipo!=='video').length,nv=p.itens.length-nf;
   return [nf&&nf+(nf>1?' fotos':' foto'),nv&&nv+(nv>1?' vídeos':' vídeo')].filter(Boolean).join(' e ')||'Vazia'};
-const say=t=>{const e=$('#st');e.textContent=t;e.style.display=t?'block':'none'};
+const say=t=>{const e=$('#say');e.textContent=t;e.style.display=t?'block':'none'};
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const BASE='site/';
 const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+BASE+path+(o.method?'':'?ref='+cfg.branch+'&t='+Date.now()),{...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j});
@@ -78,7 +78,7 @@ const LIM_GH=60*1024*1024; // acima disto o vídeo vai para o R2 (o GitHub só a
 const subirR2=(url,f,tipo,onp)=>new Promise((ok,no)=>{const x=new XMLHttpRequest();let ult=-1;
   x.open('PUT',url);x.setRequestHeader('Content-Type',tipo);
   x.upload.onprogress=e=>{if(!e.lengthComputable)return;const pc=Math.floor(e.loaded/e.total*100);if(pc!==ult){ult=pc;onp(pc)}};
-  x.onload=()=>x.status>=200&&x.status<300?ok():no(new Error('O R2 recusou o envio ('+x.status+'). Confirma as regras CORS do bucket.'));
+  x.onload=()=>{if(x.status>=200&&x.status<300)return ok();const c=(x.responseText||'').match(/<Code>([^<]+)<\/Code>/);no(new Error('O R2 recusou o envio ('+x.status+(c?', '+c[1]:'')+'). Confirma as 4 variáveis no Render e o token do R2.'))};
   x.onerror=()=>no(new Error('Falhou a ligação ao R2. Confirma as regras CORS do bucket e a tua ligação.'));
   x.send(f)});
 const delVid=async it=>{if(it.r2){try{await tkApi('/video?k='+encodeURIComponent(it.r2),{method:'DELETE'})}catch(_){}}else if(it.src)await delFile(it.src);if(it.capa)await delFile(it.capa)};
