@@ -3,6 +3,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
+const fs = require('fs/promises');
 
 const { MONGODB_URI, PORT = 3000 } = process.env;
 if (!MONGODB_URI) { console.error('Falta a variável MONGODB_URI'); process.exit(1); }
@@ -21,6 +22,7 @@ app.use('/api', (req, res, next) => {
   if (e.n > 60) return res.status(429).json({ erro: 'Demasiados pedidos' });
   next();
 });
+app.use('/api', express.json({ limit: '2kb' }));
 setInterval(() => { const a = Date.now(); for (const [k, v] of lim) if (a - v.t > 60000) lim.delete(k); }, 60000).unref();
 
 const Contador = mongoose.model('Contador', new mongoose.Schema({
@@ -39,6 +41,25 @@ app.post('/api/visita', async (_req, res) => {
 app.get('/api/visitas', async (_req, res) => {
   try { res.json({ total: await ler('visitas') }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Desbloqueios por pasta (só conta pastas que existem no gallery.json)
+app.post('/api/desbloqueio', async (req, res) => {
+  try {
+    const nome = req.body && req.body.pasta;
+    if (typeof nome !== 'string' || !nome || nome.length > 200) return res.status(400).json({ erro: 'Pasta inválida' });
+    const g = JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8'));
+    if (!(g.pastas || []).some(p => p.nome === nome)) return res.status(404).json({ erro: 'Pasta não existe' });
+    res.json({ total: await somar('desbloqueio:' + nome) });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/desbloqueios', async (_req, res) => {
+  try {
+    const docs = await Contador.find({ _id: /^desbloqueio:/ }).lean();
+    const pastas = {};
+    for (const d of docs) pastas[d._id.slice('desbloqueio:'.length)] = d.n;
+    res.json({ pastas });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
 // O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
