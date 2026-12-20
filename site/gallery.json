@@ -42,6 +42,12 @@
           "src": "media/5v1-cascavel/mxvf80z71.dat",
           "capa": "media/5v1-cascavel/mxvf80z71-capa.jpg",
           "mime": "video/mp4"
+        },
+        {
+          "tipo": "video",
+          "src": "media/5v1-cascavel/mxvqmx711.dat",
+          "capa": "media/5v1-cascavel/mxvqmx711-capa.jpg",
+          "mime": "video/mp4"
         }
       ],
       "tags": [
