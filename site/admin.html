@@ -21,17 +21,8 @@ button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{ba
 .mb.a{align-self:flex-end;background:var(--acc);color:var(--bg)}
 .mb small{display:block;opacity:.65;font-size:.7rem}
 textarea{resize:vertical}
-#upb{position:sticky;top:0;z-index:20;background:var(--card);border-radius:6px;padding:.7rem 1rem;margin:0 0 1rem;box-shadow:0 2px 10px rgba(0,0,0,.3)}
-#upb .upt,.upw .upt{display:flex;justify-content:space-between;gap:.8rem;font-size:.9rem;overflow-wrap:anywhere}
-#upb .upp,.upw .upp{font-weight:700;white-space:nowrap}
-#upb .upbar,.upw .upbar{height:.65rem;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:.5rem}
-#upb .upbar i,.upw .upbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
-#upb[data-e=ok] .upbar i{background:#2e9d5b}#upb[data-e=erro] .upbar i{background:#d9534f}
-#fqb{margin:.6rem 0 .3rem}
-.upw[data-e=ind] .upbar i{width:100%!important;animation:upind 1.3s ease-in-out infinite}
-@keyframes upind{50%{opacity:.35}}
 </style></head><body>
-<h1>Admin</h1><div id="upb" class="upw" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
+<h1>Admin</h1><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
 let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
@@ -55,7 +46,7 @@ async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse
 let NT=[],tmr;
 let ST={visitas:null,desb:null,erro:false,tentou:false};
 function pintaStats(){
-  const st=$('#sts');if(!st)return;
+  const st=$('#st');if(!st)return;
   if(ST.erro)st.textContent='Não consegui ler os contadores (o servidor pode estar a acordar, tenta Atualizar daqui a um minuto).';
   else if(ST.visitas===null)st.textContent='A carregar…';
   else{const t=Object.values(ST.desb||{}).reduce((s,n)=>s+n,0);
@@ -67,7 +58,7 @@ async function carregaStats(){
     if(typeof v.total!=='number'||!d.pastas)throw 0;ST.visitas=v.total;ST.desb=d.pastas}catch(_){ST.erro=true}
   pintaStats()}
 const chips=(sel,attr,i)=>g.tags_disponiveis.length?'<div class="chips">'+g.tags_disponiveis.map((t,k)=>'<button type="button" class="chip'+(sel.includes(t)?' on':'')+'" data-'+attr+'="'+(i===undefined?'':i+',')+k+'">'+esc(t)+'</button>').join('')+'</div>':'<span class="mut">Cria primeiro tags na caixa "Tags".</span>';
-async function saveG(){say('A guardar…');let r;try{r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha)}catch(e){if(/does not match|^409$/.test(e.message))throw new Error('A galeria foi atualizada entretanto (pela fila de vídeos). Recarrega a página (F5) e repete a ação.');throw e}gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
+async function saveG(){say('A guardar…');const r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha);gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
 async function delFile(p){try{const j=await api(p);await api(p,{method:'DELETE',body:JSON.stringify({message:'Apagar '+p,sha:j.sha,branch:cfg.branch})})}catch(_){}}
 function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);
   x.save();x.font='bold '+f+'px Arial,sans-serif';x.fillStyle='rgba(255,255,255,.24)';x.textBaseline='top';
@@ -83,81 +74,27 @@ const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.mu
   v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;
     c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
 const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'pasta';
-const putRaiz=(path,b64,msg,onp)=>new Promise((ok,no)=>{ // fora da pasta site/; onp(0..1) = progresso real do envio
-  const x=new XMLHttpRequest();x.open('PUT','https://api.github.com/repos/'+cfg.repo+'/contents/'+path);
-  x.setRequestHeader('Authorization','Bearer '+cfg.token);x.setRequestHeader('Accept','application/vnd.github+json');x.setRequestHeader('Content-Type','application/json');
-  if(onp)x.upload.onprogress=e=>{if(e.lengthComputable&&e.total)onp(e.loaded/e.total)};
-  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(_){}if(x.status>=200&&x.status<300)ok(j);else no(new Error(j.message||x.status))};
-  x.onerror=()=>no(new Error('Falha de rede durante o envio. Verifica a ligação e tenta de novo.'));
-  x.ontimeout=()=>no(new Error('O envio demorou demasiado.'));
-  x.send(JSON.stringify({message:msg,content:b64,branch:cfg.branch}))});
-// ---- barra de progresso dos envios ----
-const UP={on:false,total:1,feito:0,fim:0};
-const mb=n=>(n/1048576).toFixed(n<1048576*10?1:0);
-function upPinta(txt,frac,estado){
-  const b=$('#upb');if(!b)return;clearTimeout(UP.fim);b.hidden=false;b.dataset.e=estado||'';
-  const pc=Math.max(0,Math.min(100,Math.round(frac*100)));
-  b.querySelector('.upl').textContent=txt;
-  b.querySelector('.upp').textContent=estado?'':pc+'% · '+mb(frac*UP.total)+' de '+mb(UP.total)+' MB';
-  b.querySelector('i').style.width=(estado==='erro'?Math.max(pc,4):pc)+'%';b.setAttribute('aria-valuenow',pc)}
-function upFim(ok,txt){
-  upPinta(txt,ok?1:(UP.feito/UP.total),ok?'ok':'erro');
-  if(ok)UP.fim=setTimeout(()=>{const b=$('#upb');if(b&&!UP.on)b.hidden=true},8000)}
-addEventListener('beforeunload',e=>{if(UP.on){e.preventDefault();e.returnValue=''}});
-async function enviar(i,files){
-  if(UP.on)return say('Já há um envio em curso. Espera que termine.');
-  const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0,mudou=false,fila=0,erro='';
-  UP.on=true;UP.total=files.reduce((s,f)=>s+Math.max(f.size,1),0);UP.feito=0;upPinta('A preparar o envio…',0);
-  try{
-    if(files.some(f=>f.type.startsWith('video/'))){const q=await tkApi('/fila');if(!q.configurada)throw new Error('A fila de vídeos ainda não está configurada no Render (faltam GITHUB_TOKEN e GITHUB_REPO).')} // confirma antes de enviar
-    for(const f of files){n++;const base=UP.feito,tam=Math.max(f.size,1),id=Date.now().toString(36)+n;
-      const prog=(fr,t)=>upPinta('A enviar '+n+' de '+files.length+': '+f.name+(t?' ('+t+')':''),(base+fr*tam)/UP.total);
-      prog(0,'a preparar');
-      if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg',b=await toB64(await foto(f));prog(.4);await put(s,b,'Adicionar foto');p.itens.push({tipo:'foto',src:s});mudou=true}
-      else if(f.type.startsWith('video/')){
-        if(f.size>50*1048576)throw new Error(f.name+' tem '+(f.size/1048576).toFixed(0)+' MB (máximo 50 MB por vídeo).');
-        const ext=((f.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||'mp4').toLowerCase(),s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg',orig='pendentes/'+id+'.'+ext;
-        await put(c,await toB64(await capa(f)),'Adicionar capa');prog(.02);
-        await putRaiz(orig,await toB64(f),'Vídeo à espera da marca de água',fr=>prog(.02+fr*.95));
-        prog(.97,'a registar na fila');
-        await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:[{tipo:'novo',pasta:p.nome,orig,src:s,capa:c,ext}]})});fila++}
-      UP.feito=base+tam}
-    if(mudou){upPinta('A guardar a galeria…',.99);await saveG()}
-  }catch(e){erro=e.message;if(mudou)await saveG().catch(()=>{})}
-  UP.on=false;
-  if(erro){upFim(false,'Erro no envio: '+erro);say('Erro: '+erro)}
-  else{upFim(true,'Concluído: '+files.length+(files.length===1?' ficheiro enviado.':' ficheiros enviados.')+(fila?' '+fila+' vídeo(s) na fila: o servidor marca e publica sozinho, podes sair do site.':''));say('')}
-  draw()}
-/* ---- Fila de vídeos ---- */
-let FQ={feitos:null,ativa:false,tok:0},fqT=null;
-function fqBarra(a,espera){
-  let b=$('#fqb');
-  if(!a){if(b)b.remove();return}
-  if(!b){b=document.createElement('div');b.id='fqb';b.className='upw';b.setAttribute('role','progressbar');b.setAttribute('aria-valuemin','0');b.setAttribute('aria-valuemax','100');
-    b.innerHTML='<div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div><div class="mut uper" style="font-size:.8rem;margin-top:.3rem"></div>';$('#fq').after(b)}
-  const marca=a.etapa==='A marcar',pc=Math.max(0,Math.min(100,Math.round(a.frac*100)));
-  const onde=a.pasta?'pasta «'+a.pasta+'»':a.src.split('/').pop();
-  b.dataset.e=a.frac>0?'':'ind';
-  b.querySelector('.upl').textContent=a.etapa+' · '+onde+(espera?' · +'+espera+' à espera':'');
-  let eta='';if(marca&&a.frac>.12&&a.seg>3){const f=Math.max(0,a.seg*(1-a.frac)/a.frac);eta=' · faltam ~'+(f<90?Math.max(1,Math.round(f))+' s':Math.round(f/60)+' min')}
-  b.querySelector('.upp').textContent=pc+'%'+eta;
-  b.querySelector('i').style.width=pc+'%';b.setAttribute('aria-valuenow',pc);
-  b.querySelector('.uper').textContent=a.tentativa>1?'Tentativa '+a.tentativa+' de '+(a.max||5)+(a.anterior?' · a anterior falhou: '+a.anterior:''):''}
-async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.getItem('adm_pw')))return;
-  try{const r=await tkApi('/fila');
-    if(!r.configurada){e.textContent='Ainda não configurada: faltam GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render (ver LEIA-ME).';return}
-    e.textContent=((r.pendentes+r.aProcessar)?(r.pendentes+' à espera · '+r.aProcessar+' a marcar'):'Fila vazia')+' · '+r.feitos+' feitos · '+r.erros+' com erro'+(r.ultimosErros.length?' — '+r.ultimosErros.map(x=>x.src.split('/').pop()+': '+x.erro).join(' | '):'');
-    $('#fqr').style.display=r.erros?'':'none';
-     FQ.ativa=(r.pendentes+r.aProcessar)>0;fqBarra(r.atual,r.pendentes);
-    if(FQ.feitos!==null&&r.feitos>FQ.feitos)say('Há vídeos concluídos. Recarrega a página (F5) para os veres aqui.');
-    FQ.feitos=r.feitos}catch(x){FQ.ativa=false;e.textContent='Fila: '+x.message}}
-function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:10000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
-  $('#fqa').onclick=async()=>{const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video').map(i=>i.src));
-    if(!v.length)return say('Não há vídeos publicados.');
-    if(!confirm('Pôr a marca de água nos '+v.length+' vídeo(s) já publicados?\n\nOs que já têm a marca (feita pelo servidor ou pelo marca.py novo) são saltados. Se algum foi marcado com o marca.py antigo, ficará com a marca duas vezes.\n\nO servidor trata de um de cada vez, em segundo plano.'))return;
-    try{let n=0;for(let k=0;k<v.length;k+=30){const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30).map(src=>({tipo:'atualizar',src}))})});n+=r.novos}
-      say(n+' vídeo(s) na fila. Podes sair do site; o servidor continua.');filaPull()}catch(e){say('Erro: '+e.message)}};
-  $('#fqr').onclick=async()=>{try{await tkApi('/fila/repetir',{method:'POST',body:'{}'});filaPull()}catch(e){say('Erro: '+e.message)}}}
+const LIM_GH=60*1024*1024; // acima disto o vídeo vai para o R2 (o GitHub só aceita 100 MB e a conversão para texto aumenta 33%)
+const subirR2=(url,f,tipo,onp)=>new Promise((ok,no)=>{const x=new XMLHttpRequest();let ult=-1;
+  x.open('PUT',url);x.setRequestHeader('Content-Type',tipo);
+  x.upload.onprogress=e=>{if(!e.lengthComputable)return;const pc=Math.floor(e.loaded/e.total*100);if(pc!==ult){ult=pc;onp(pc)}};
+  x.onload=()=>x.status>=200&&x.status<300?ok():no(new Error('O R2 recusou o envio ('+x.status+'). Confirma as regras CORS do bucket.'));
+  x.onerror=()=>no(new Error('Falhou a ligação ao R2. Confirma as regras CORS do bucket e a tua ligação.'));
+  x.send(f)});
+const delVid=async it=>{if(it.r2){try{await tkApi('/video?k='+encodeURIComponent(it.r2),{method:'DELETE'})}catch(_){}}else if(it.src)await delFile(it.src);if(it.capa)await delFile(it.capa)};
+async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0;
+  try{for(const f of files){n++;say('A enviar '+n+' de '+files.length+': '+f.name);const id=Date.now().toString(36)+n;
+    if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg';await put(s,await toB64(await foto(f)),'Adicionar foto');p.itens.push({tipo:'foto',src:s})}
+    else if(f.type.startsWith('video/')){const s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg';
+      await put(c,await toB64(await capa(f)),'Adicionar capa');
+      if(f.size>LIM_GH){ // vídeo grande: vai direto para o Cloudflare R2
+        if(f.size>1.6*1024**3)throw new Error('O vídeo '+f.name+' tem mais de 1,5 GB.');
+        const u=await tkApi('/upload-url',{method:'POST',body:JSON.stringify({pasta:p.nome,tipo:f.type,tamanho:f.size})});
+        await subirR2(u.url,f,u.tipo,pc=>say('A enviar vídeo '+f.name+': '+pc+'%'));
+        p.itens.push({tipo:'video',r2:u.key,capa:c,mime:u.tipo,tamanho:f.size})
+      }else{await put(s,await toB64(f),'Adicionar vídeo');
+        p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type})}}}
+    await saveG()}catch(e){say('Erro: '+e.message);await saveG().catch(()=>{})}draw()}
 /* ---- Tickets (chat com os visitantes) ---- */
 let TKid=null,tkInit=false,tkN=-1,tkTok=0;
 const hhmm=t=>new Date(t).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -207,13 +144,13 @@ async function tkEnvia(){
   const i=$('#tki'),texto=i.value.trim();if(!texto||!TKid)return;i.disabled=true;tkErr('');
   try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});i.value='';tkN=-1;await tkPull()}catch(e){tkErr(e.message)}
   i.disabled=false;i.focus()}
-function draw(){initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+function draw(){initTk();app.innerHTML='<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
   g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
   '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
-  p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
+  p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'')+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
   $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});NT=[];draw();await saveG()};
-  $('#sr').onclick=carregaStats;filaInit();pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
+  $('#sr').onclick=carregaStats;pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
   const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>saveG().catch(e=>say('Erro: '+e.message)),700)};
   $('#tb').onclick=async()=>{const t=$('#tn').value.trim().replace(/\s+/g,' ').slice(0,30);if(!t)return;if(g.tags_disponiveis.some(x=>x.toLowerCase()===t.toLowerCase()))return say('Essa tag já existe.');g.tags_disponiveis.push(t);draw();await saveG()};
   $('#tn').onkeydown=e=>{if(e.key==='Enter')$('#tb').click()};
@@ -223,9 +160,9 @@ function draw(){initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2
   app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{g.pastas[e.dataset.a].anuncios=+e.value;await saveG()});
   app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f])});
   app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];if(!confirm('Apagar este ficheiro?'))return;
-    g.pastas[i].itens.splice(k,1);draw();await saveG();await delFile(it.src);if(it.capa)await delFile(it.capa)});
+    g.pastas[i].itens.splice(k,1);draw();await saveG();await delVid(it)});
   app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const p=g.pastas[b.dataset.d];if(!confirm('Apagar a pasta "'+p.nome+'" e tudo lá dentro?'))return;
-    g.pastas.splice(b.dataset.d,1);draw();await saveG();say('A apagar ficheiros…');for(const it of p.itens){await delFile(it.src);if(it.capa)await delFile(it.capa)}say('')});
+    g.pastas.splice(b.dataset.d,1);draw();await saveG();say('A apagar ficheiros…');for(const it of p.itens)await delVid(it);say('')});
   $('#out').onclick=()=>{sessionStorage.clear();localStorage.removeItem('adm_cfg');location.reload()}}
 function setup(){app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><label class="mut" style="display:block;margin:.6rem 0"><input type="checkbox" id="vt" checked> Guardar o acesso cifrado com o teu código, para entrar só com o código em qualquer aparelho</label><button id="go">Ligar</button></div>';
   $('#go').onclick=async()=>{cfg={repo:$('#rp').value.trim(),branch:$('#br').value.trim()||'main',token:$('#tk').value.trim()};
