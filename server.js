@@ -4,6 +4,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
 const fs = require('fs/promises');
+const compression = require('compression');
 
 const { MONGODB_URI, PORT = 3000 } = process.env;
 if (!MONGODB_URI) { console.error('Falta a variável MONGODB_URI'); process.exit(1); }
@@ -12,7 +13,11 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-try { app.use(require('compression')()); } catch (_) {} // respostas comprimidas (html, json)
+// Resposta instantânea para o "keep-alive" (não usa a base de dados), ver nota no fim do ficheiro
+app.get('/health', (_req, res) => res.type('text').send('ok'));
+// Comprime HTML, CSS, JS e JSON (fotos e vídeos já vêm comprimidos e ficam de fora)
+app.use(compression({ filter: (req, res) => /^\/media\//.test(req.path) ? false : compression.filter(req, res) }));
+
 // Limite simples por IP nos contadores: 60 pedidos por minuto (só em /api)
 const lim = new Map();
 app.use('/api', (req, res, next) => {
@@ -34,13 +39,25 @@ const Contador = mongoose.model('Contador', new mongoose.Schema({
 const somar = async k => (await Contador.findOneAndUpdate({ _id: k }, { $inc: { n: 1 } }, { upsert: true, new: true }).lean()).n;
 const ler = async k => (await Contador.findById(k).lean())?.n || 0;
 
+// Memória curta (10 s) para o que todos pedem ao abrir o site, para não ir à base de dados de cada vez
+const memo = new Map();
+const lembrar = async (k, ms, fn) => { const m = memo.get(k); if (m && Date.now() - m.t < ms) return m.v; const v = await fn(); memo.set(k, { v, t: Date.now() }); return v; };
+// Nomes das pastas do gallery.json (lidos do disco no máximo de 30 em 30 s)
+let pastasCache = { t: 0, nomes: new Set() };
+async function nomesPastas() {
+  if (Date.now() - pastasCache.t < 30000) return pastasCache.nomes;
+  const g = JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8'));
+  pastasCache = { t: Date.now(), nomes: new Set((g.pastas || []).map(p => p.nome)) };
+  return pastasCache.nomes;
+}
+
 // Visitas ao site
 app.post('/api/visita', async (_req, res) => {
-  try { res.json({ total: await somar('visitas') }); }
+  try { const n = await somar('visitas'); memo.set('visitas', { v: n, t: Date.now() }); res.json({ total: n }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 app.get('/api/visitas', async (_req, res) => {
-  try { res.json({ total: await ler('visitas') }); }
+  try { res.json({ total: await lembrar('visitas', 10000, () => ler('visitas')) }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
@@ -49,17 +66,19 @@ app.post('/api/desbloqueio', async (req, res) => {
   try {
     const nome = req.body && req.body.pasta;
     if (typeof nome !== 'string' || !nome || nome.length > 200) return res.status(400).json({ erro: 'Pasta inválida' });
-    const g = JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8'));
-    if (!(g.pastas || []).some(p => p.nome === nome)) return res.status(404).json({ erro: 'Pasta não existe' });
-    res.json({ total: await somar('desbloqueio:' + nome) });
+    if (!(await nomesPastas()).has(nome)) return res.status(404).json({ erro: 'Pasta não existe' });
+    const n = await somar('desbloqueio:' + nome); memo.delete('desb');
+    res.json({ total: n });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 app.get('/api/desbloqueios', async (_req, res) => {
   try {
-    const docs = await Contador.find({ _id: /^desbloqueio:/ }).lean();
-    const pastas = {};
-    for (const d of docs) pastas[d._id.slice('desbloqueio:'.length)] = d.n;
-    res.json({ pastas });
+    res.json(await lembrar('desb', 10000, async () => {
+      const docs = await Contador.find({ _id: /^desbloqueio:/ }).lean();
+      const pastas = {};
+      for (const d of docs) pastas[d._id.slice('desbloqueio:'.length)] = d.n;
+      return { pastas };
+    }));
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
@@ -123,10 +142,13 @@ app.post('/api/tickets', async (req, res) => {
 app.post('/api/tickets/resumo', async (req, res) => {
   try {
     const lista = Array.isArray(req.body && req.body.tickets) ? req.body.tickets.slice(0, 20) : [];
+    const validos = lista.filter(x => x && idOk(x.id) && typeof x.token === 'string');
+    // uma só consulta para todos os tickets (antes era uma por ticket)
+    const docs = validos.length ? await Ticket.find({ _id: { $in: validos.map(x => x.id) } }, { mensagens: 0 }).lean() : [];
+    const por = new Map(docs.map(d => [String(d._id), d]));
     const out = [];
-    for (const x of lista) {
-      if (!x || !idOk(x.id) || typeof x.token !== 'string') continue;
-      const t = await Ticket.findById(x.id).lean();
+    for (const x of validos) {
+      const t = por.get(String(x.id).toLowerCase());
       if (t && igual(sha(x.token), t.tokenHash)) out.push({ id: String(t._id), estado: t.estado, naoLido: !!t.naoLidoUser });
     }
     res.json({ tickets: out });
@@ -211,6 +233,59 @@ app.post('/api/admin/tickets/:id/estado', soAdmin, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
+// ----- Fila de vídeos (marca de água em segundo plano) -----
+// O painel põe o original no GitHub (pasta pendentes/) e regista aqui o trabalho. O servidor vai buscá-lo,
+// marca-o e publica-o, mesmo com o painel fechado. Também serve para marcar vídeos já publicados.
+// Variáveis no Render: GITHUB_TOKEN (Contents: Read and write), GITHUB_REPO (utilizador/nome), GITHUB_BRANCH (opcional, main)
+const { criarGithub } = require('./github');
+const { criarFila } = require('./fila');
+const criarStoreMongo = require('./fila-mongo');
+const { marcar, EXTS } = require('./marcar-video');
+const { GITHUB_TOKEN, GITHUB_REPO, GITHUB_BRANCH = 'main' } = process.env;
+const filaStore = criarStoreMongo(mongoose);
+const fila = (GITHUB_TOKEN && GITHUB_REPO)
+  ? criarFila({ store: filaStore, gh: criarGithub({ repo: GITHUB_REPO, token: GITHUB_TOKEN, branch: GITHUB_BRANCH }), marcar, base: 'site/' })
+  : null;
+const SEM_GH = 'Falta configurar GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render.';
+const caminhoOk = (s, pref) => typeof s === 'string' && s.length < 300 && s.startsWith(pref) && /^[\w\-./]+$/.test(s) && !s.includes('..') && !s.includes('//');
+
+app.post('/api/admin/fila', soAdmin, async (req, res) => {
+  try {
+    if (!fila) return res.status(503).json({ erro: SEM_GH });
+    const itens = Array.isArray(req.body && req.body.itens) ? req.body.itens.slice(0, 40) : [];
+    if (!itens.length) return res.status(400).json({ erro: 'Nada para pôr na fila' });
+    const lista = [];
+    for (const it of itens) {
+      if (it && it.tipo === 'novo' && typeof it.pasta === 'string' && it.pasta && it.pasta.length <= 200
+          && caminhoOk(it.orig, 'pendentes/') && caminhoOk(it.src, 'media/') && caminhoOk(it.capa, 'media/') && EXTS.has(String(it.ext).toLowerCase()))
+        lista.push({ tipo: 'novo', pasta: it.pasta, orig: it.orig, src: it.src, capa: it.capa, ext: String(it.ext).toLowerCase() });
+      else if (it && it.tipo === 'atualizar' && caminhoOk(it.src, 'media/')) lista.push({ tipo: 'atualizar', src: it.src });
+      else return res.status(400).json({ erro: 'Pedido inválido' });
+    }
+    let novos = 0;
+    for (const j of lista) if (await filaStore.adicionar(j)) novos++;
+    fila.cutucar();
+    res.json({ ok: true, novos, repetidos: lista.length - novos });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/admin/fila', soAdmin, async (_req, res) => {
+  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {
+  try { if (!fila) return res.status(503).json({ erro: SEM_GH }); await filaStore.repetirErros(); fila.cutucar(); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+// No plano grátis o Render adormece o servidor 15 min depois da última visita, o que cortaria um vídeo a meio.
+// Enquanto houver vídeos na fila, o servidor "visita-se" a si próprio de 4 em 4 minutos para ficar acordado.
+if (fila && process.env.RENDER_EXTERNAL_URL) {
+  setInterval(async () => {
+    try { const r = await filaStore.resumo(); if (r.pendentes + r.aProcessar > 0) await fetch(process.env.RENDER_EXTERNAL_URL + '/health'); } catch (_) {}
+  }, 4 * 60 * 1000).unref();
+}
+// O Render desliga o servidor a cada alteração no GitHub: devolve o vídeo em curso à fila para o próximo arranque o retomar
+process.on('SIGTERM', async () => { try { if (fila) await fila.parar(); } finally { process.exit(0); } });
+
 app.delete('/api/admin/tickets/:id', soAdmin, async (req, res) => {
   try {
     if (!idOk(req.params.id)) return res.status(404).json({ erro: 'Ticket não encontrado' });
@@ -280,7 +355,6 @@ app.get('/api/video', async (req, res) => {
 // JSON inválido ou demasiado grande
 app.use('/api', (err, _req, res, _next) => res.status(err.status || 400).json({ erro: 'Pedido inválido' }));
 
-// O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
 // ---------- Velocidade: miniaturas e cache ----------
 // /thumb?src=media/pasta/id.jpg&w=480 devolve a foto reduzida em WebP (guardada em cache).
 // Se o "sharp" não estiver instalado ou algo falhar, devolve a foto original.
@@ -314,11 +388,20 @@ app.get('/thumb', async (req, res) => {
   } catch (e) { console.error('thumb:', e.message); original(); }
 });
 
-// Fotos e vídeos têm nomes únicos: o browser pode guardá-los para sempre. O resto revalida (rápido, só 304).
-app.use(express.static(SITE, { extensions: ['html'], setHeaders: (res, f) => {
-  res.setHeader('Cache-Control', /[\\/]media[\\/]/.test(f) ? 'public, max-age=31536000, immutable' : 'no-cache');
-} }));
+// O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
+// HTML e JSON: o browser confirma sempre (resposta 304 rápida); fotos e vídeos: ficam 7 dias no browser.
+// Os vídeos .dat são enviados como video/mp4, para tocarem logo enquanto descarregam (suporta saltar no vídeo).
+app.use(express.static(path.join(__dirname, 'site'), {
+  extensions: ['html'],
+  setHeaders: (res, file) => {
+    if (/\.(html|json)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
+    else if (/[\\/]media[\\/]/.test(file)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      if (/\.dat$/i.test(file)) res.setHeader('Content-Type', 'video/mp4');
+    } else res.setHeader('Cache-Control', 'public, max-age=3600');
+  },
+}));
 app.use((_req, res) => res.status(404).send('Not Found'));
 
 app.listen(PORT, () => console.log('A ouvir na porta', PORT));
-mongoose.connect(MONGODB_URI).then(() => console.log('MongoDB ligado')).catch(e => console.error('Erro no MongoDB:', e.message));
+mongoose.connect(MONGODB_URI).then(() => { console.log('MongoDB ligado'); filaStore.limparAntigos().catch(() => {}); if (fila) fila.iniciar(); }).catch(e => console.error('Erro no MongoDB:', e.message));
