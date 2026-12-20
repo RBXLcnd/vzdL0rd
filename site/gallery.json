@@ -50,12 +50,6 @@
           "src": "media/mellace/mxv8qny61.dat",
           "capa": "media/mellace/mxv8qny61-capa.jpg",
           "mime": "video/mp4"
-        },
-        {
-          "tipo": "video",
-          "src": "media/mellace/mxv8qt3q1.dat",
-          "capa": "media/mellace/mxv8qt3q1-capa.jpg",
-          "mime": "video/mp4"
         }
       ]
     }
