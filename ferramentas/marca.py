@@ -76,6 +76,7 @@ def marcar_video(src, dst):
     ])
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vf", filtro,
            "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-c:a", "copy",
+           "-metadata", "comment=vzdL0rd-wm1",
            "-movflags", "+faststart", "-f", "mp4", str(dst)]
     subprocess.run(cmd, check=True)
 
