@@ -233,6 +233,52 @@ app.post('/api/admin/tickets/:id/estado', soAdmin, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
+// ----- Fila de vídeos (marca de água em segundo plano) -----
+// O painel põe o original no GitHub (pasta pendentes/) e regista aqui o trabalho. O servidor vai buscá-lo,
+// marca-o e publica-o, mesmo com o painel fechado. Também serve para marcar vídeos já publicados.
+// Variáveis no Render: GITHUB_TOKEN (Contents: Read and write), GITHUB_REPO (utilizador/nome), GITHUB_BRANCH (opcional, main)
+const { criarGithub } = require('./github');
+const { criarFila } = require('./fila');
+const criarStoreMongo = require('./fila-mongo');
+const { marcar, EXTS } = require('./marcar-video');
+const { GITHUB_TOKEN, GITHUB_REPO, GITHUB_BRANCH = 'main' } = process.env;
+const filaStore = criarStoreMongo(mongoose);
+const fila = (GITHUB_TOKEN && GITHUB_REPO)
+  ? criarFila({ store: filaStore, gh: criarGithub({ repo: GITHUB_REPO, token: GITHUB_TOKEN, branch: GITHUB_BRANCH }), marcar, base: 'site/' })
+  : null;
+const SEM_GH = 'Falta configurar GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render.';
+const caminhoOk = (s, pref) => typeof s === 'string' && s.length < 300 && s.startsWith(pref) && /^[\w\-./]+$/.test(s) && !s.includes('..') && !s.includes('//');
+
+app.post('/api/admin/fila', soAdmin, async (req, res) => {
+  try {
+    if (!fila) return res.status(503).json({ erro: SEM_GH });
+    const itens = Array.isArray(req.body && req.body.itens) ? req.body.itens.slice(0, 40) : [];
+    if (!itens.length) return res.status(400).json({ erro: 'Nada para pôr na fila' });
+    const lista = [];
+    for (const it of itens) {
+      if (it && it.tipo === 'novo' && typeof it.pasta === 'string' && it.pasta && it.pasta.length <= 200
+          && caminhoOk(it.orig, 'pendentes/') && caminhoOk(it.src, 'media/') && caminhoOk(it.capa, 'media/') && EXTS.has(String(it.ext).toLowerCase()))
+        lista.push({ tipo: 'novo', pasta: it.pasta, orig: it.orig, src: it.src, capa: it.capa, ext: String(it.ext).toLowerCase() });
+      else if (it && it.tipo === 'atualizar' && caminhoOk(it.src, 'media/')) lista.push({ tipo: 'atualizar', src: it.src });
+      else return res.status(400).json({ erro: 'Pedido inválido' });
+    }
+    let novos = 0;
+    for (const j of lista) if (await filaStore.adicionar(j)) novos++;
+    fila.cutucar();
+    res.json({ ok: true, novos, repetidos: lista.length - novos });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/admin/fila', soAdmin, async (_req, res) => {
+  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()) }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {
+  try { if (!fila) return res.status(503).json({ erro: SEM_GH }); await filaStore.repetirErros(); fila.cutucar(); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+// O Render desliga o servidor a cada alteração no GitHub: devolve o vídeo em curso à fila para o próximo arranque o retomar
+process.on('SIGTERM', async () => { try { if (fila) await fila.parar(); } finally { process.exit(0); } });
+
 app.delete('/api/admin/tickets/:id', soAdmin, async (req, res) => {
   try {
     if (!idOk(req.params.id)) return res.status(404).json({ erro: 'Ticket não encontrado' });
@@ -260,4 +306,4 @@ app.use(express.static(path.join(__dirname, 'site'), {
 app.use((_req, res) => res.status(404).send('Not Found'));
 
 app.listen(PORT, () => console.log('A ouvir na porta', PORT));
-mongoose.connect(MONGODB_URI).then(() => console.log('MongoDB ligado')).catch(e => console.error('Erro no MongoDB:', e.message));
+mongoose.connect(MONGODB_URI).then(() => { console.log('MongoDB ligado'); filaStore.limparAntigos().catch(() => {}); if (fila) fila.iniciar(); }).catch(e => console.error('Erro no MongoDB:', e.message));

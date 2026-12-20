@@ -24,11 +24,14 @@ O QUE TEM CADA PASTA
 4) USAR
   - Cria pastas, define quantos anúncios do Linkvertise cada uma pede (0 = livre).
   - Envia fotos: o painel põe a marca vzdL0rd sozinho.
-  - Envia vídeos: antes passa-os pelo marca.py (ver abaixo), porque o painel não
-    consegue pôr marca nos vídeos. Até ~25 MB por ficheiro.
+  - Envia vídeos normais (até 50 MB cada): vão para uma FILA. O servidor vai buscá-los ao
+    GitHub, põe a marca de água e publica-os sozinho, um de cada vez, mesmo com o site
+    fechado. O vídeo só aparece na galeria depois de marcado.
+  - No topo do painel vês a fila. "Marcar vídeos já publicados" põe a marca nos que já
+    estavam na galeria sem ela. Depois de a fila acabar, recarrega a página (F5).
   - O Render demora uns minutos a publicar cada alteração.
 
-5) MARCA DE ÁGUA NOS VÍDEOS (marca.py)
+5) MARCA DE ÁGUA NOS VÍDEOS FEITA NO PC (marca.py) - opcional
   - Instala:  pip install pillow   e o ffmpeg
   - Com uma pasta de vídeos:  python marca.py PASTA_DE_VIDEOS SAIDA --dat
     (copia para SAIDA e não mexe nos originais)
@@ -39,3 +42,13 @@ CUIDADOS
   - O desbloqueio dos anúncios é guardado no browser: noutro aparelho passam outra vez.
   - Nada disto impede 100% downloads, prints ou o bypass do Linkvertise.
   - O token do GitHub não se partilha com ninguém.
+
+6) CONFIGURAR A FILA NO RENDER (obrigatório uma vez)
+  - Render > o teu serviço > Environment > acrescenta:
+      GITHUB_TOKEN   um token do GitHub só deste repositório, "Contents: Read and write"
+      GITHUB_REPO    utilizador/nome  (o mesmo do painel)
+      GITHUB_BRANCH  main  (só se o teu ramo tiver outro nome)
+      ADMIN_HASH     o SHA-256 do teu código de admin (em vez do valor que está no server.js)
+  - O serviço tem de ser um Web Service (node server.js), não um Static Site.
+  - Os originais ficam na pasta "pendentes" do repositório até serem marcados e depois são
+    apagados, mas continuam no histórico do GitHub. Usa um repositório PRIVADO.
