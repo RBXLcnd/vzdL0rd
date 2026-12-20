@@ -71,7 +71,20 @@
       "tags": [
         "Mulher"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xt2n1.jpg"
+        },
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xuf02.jpg"
+        },
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xvul3.jpg"
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
