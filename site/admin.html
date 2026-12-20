@@ -58,7 +58,7 @@ async function carregaStats(){
     if(typeof v.total!=='number'||!d.pastas)throw 0;ST.visitas=v.total;ST.desb=d.pastas}catch(_){ST.erro=true}
   pintaStats()}
 const chips=(sel,attr,i)=>g.tags_disponiveis.length?'<div class="chips">'+g.tags_disponiveis.map((t,k)=>'<button type="button" class="chip'+(sel.includes(t)?' on':'')+'" data-'+attr+'="'+(i===undefined?'':i+',')+k+'">'+esc(t)+'</button>').join('')+'</div>':'<span class="mut">Cria primeiro tags na caixa "Tags".</span>';
-async function saveG(){say('A guardar…');const r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha);gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
+async function saveG(){say('A guardar…');let r;try{r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha)}catch(e){if(/does not match|^409$/.test(e.message))throw new Error('A galeria foi atualizada entretanto (pela fila de vídeos). Recarrega a página (F5) e repete a ação.');throw e}gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
 async function delFile(p){try{const j=await api(p);await api(p,{method:'DELETE',body:JSON.stringify({message:'Apagar '+p,sha:j.sha,branch:cfg.branch})})}catch(_){}}
 function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);
   x.save();x.font='bold '+f+'px Arial,sans-serif';x.fillStyle='rgba(255,255,255,.24)';x.textBaseline='top';
@@ -74,13 +74,37 @@ const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.mu
   v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;
     c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
 const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'pasta';
-async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0;
-  try{for(const f of files){n++;say('A enviar '+n+' de '+files.length+': '+f.name);const id=Date.now().toString(36)+n;
-    if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg';await put(s,await toB64(await foto(f)),'Adicionar foto');p.itens.push({tipo:'foto',src:s})}
-    else if(f.type.startsWith('video/')){const s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg';
-      await put(c,await toB64(await capa(f)),'Adicionar capa');await put(s,await toB64(f),'Adicionar vídeo');
-      p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type})}}
-    await saveG()}catch(e){say('Erro: '+e.message);await saveG().catch(()=>{})}draw()}
+const putRaiz=(path,b64,msg)=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+path,{method:'PUT',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({message:msg,content:b64,branch:cfg.branch})}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j}); // fora da pasta site/
+async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0,mudou=false,fila=0;
+  try{
+    if(files.some(f=>f.type.startsWith('video/'))){const q=await tkApi('/fila');if(!q.configurada)throw new Error('A fila de vídeos ainda não está configurada no Render (faltam GITHUB_TOKEN e GITHUB_REPO).')} // confirma antes de enviar
+    for(const f of files){n++;say('A enviar '+n+' de '+files.length+': '+f.name);const id=Date.now().toString(36)+n;
+    if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg';await put(s,await toB64(await foto(f)),'Adicionar foto');p.itens.push({tipo:'foto',src:s});mudou=true}
+    else if(f.type.startsWith('video/')){
+      if(f.size>50*1048576)throw new Error(f.name+' tem '+(f.size/1048576).toFixed(0)+' MB (máximo 50 MB por vídeo).');
+      const ext=((f.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||'mp4').toLowerCase(),s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg',orig='pendentes/'+id+'.'+ext;
+      await put(c,await toB64(await capa(f)),'Adicionar capa');
+      await putRaiz(orig,await toB64(f),'Vídeo à espera da marca de água');
+      await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:[{tipo:'novo',pasta:p.nome,orig,src:s,capa:c,ext}]})});fila++}}
+    if(mudou)await saveG();
+    if(fila)say(fila+' vídeo(s) na fila. O servidor marca e publica sozinho; podes sair do site.')}
+  catch(e){say('Erro: '+e.message);if(mudou)await saveG().catch(()=>{})}draw()}
+/* ---- Fila de vídeos ---- */
+let FQ={feitos:null},fqT=null;
+async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.getItem('adm_pw')))return;
+  try{const r=await tkApi('/fila');
+    if(!r.configurada){e.textContent='Ainda não configurada: faltam GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render (ver LEIA-ME).';return}
+    e.textContent=((r.pendentes+r.aProcessar)?(r.pendentes+' à espera · '+r.aProcessar+' a marcar'):'Fila vazia')+' · '+r.feitos+' feitos · '+r.erros+' com erro'+(r.ultimosErros.length?' — '+r.ultimosErros.map(x=>x.src.split('/').pop()+': '+x.erro).join(' | '):'');
+    $('#fqr').style.display=r.erros?'':'none';
+    if(FQ.feitos!==null&&r.feitos>FQ.feitos)say('Há vídeos concluídos. Recarrega a página (F5) para os veres aqui.');
+    FQ.feitos=r.feitos}catch(x){e.textContent='Fila: '+x.message}}
+function filaInit(){clearInterval(fqT);filaPull();fqT=setInterval(filaPull,10000);
+  $('#fqa').onclick=async()=>{const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video').map(i=>i.src));
+    if(!v.length)return say('Não há vídeos publicados.');
+    if(!confirm('Pôr a marca de água nos '+v.length+' vídeo(s) já publicados?\n\nOs que já têm a marca (feita pelo servidor ou pelo marca.py novo) são saltados. Se algum foi marcado com o marca.py antigo, ficará com a marca duas vezes.\n\nO servidor trata de um de cada vez, em segundo plano.'))return;
+    try{let n=0;for(let k=0;k<v.length;k+=30){const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30).map(src=>({tipo:'atualizar',src}))})});n+=r.novos}
+      say(n+' vídeo(s) na fila. Podes sair do site; o servidor continua.');filaPull()}catch(e){say('Erro: '+e.message)}};
+  $('#fqr').onclick=async()=>{try{await tkApi('/fila/repetir',{method:'POST',body:'{}'});filaPull()}catch(e){say('Erro: '+e.message)}}}
 /* ---- Tickets (chat com os visitantes) ---- */
 let TKid=null,tkInit=false,tkN=-1,tkTok=0;
 const hhmm=t=>new Date(t).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -130,13 +154,13 @@ async function tkEnvia(){
   const i=$('#tki'),texto=i.value.trim();if(!texto||!TKid)return;i.disabled=true;tkErr('');
   try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});i.value='';tkN=-1;await tkPull()}catch(e){tkErr(e.message)}
   i.disabled=false;i.focus()}
-function draw(){initTk();app.innerHTML='<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+function draw(){initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
   g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
   '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
   p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
   $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});NT=[];draw();await saveG()};
-  $('#sr').onclick=carregaStats;pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
+  $('#sr').onclick=carregaStats;filaInit();pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
   const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>saveG().catch(e=>say('Erro: '+e.message)),700)};
   $('#tb').onclick=async()=>{const t=$('#tn').value.trim().replace(/\s+/g,' ').slice(0,30);if(!t)return;if(g.tags_disponiveis.some(x=>x.toLowerCase()===t.toLowerCase()))return say('Essa tag já existe.');g.tags_disponiveis.push(t);draw();await saveG()};
   $('#tn').onkeydown=e=>{if(e.key==='Enter')$('#tb').click()};
