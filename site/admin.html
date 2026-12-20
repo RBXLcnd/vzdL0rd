@@ -29,6 +29,20 @@ const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents
 const put=(path,b64,msg,sha)=>api(path,{method:'PUT',body:JSON.stringify({message:msg,content:b64,branch:cfg.branch,...(sha?{sha}:{})})});
 const toB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
 async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));g.pastas=g.pastas||[]}
+let ST={visitas:null,desb:null,erro:false,tentou:false};
+function pintaStats(){
+  const st=$('#st');if(!st)return;
+  if(ST.erro)st.textContent='Não consegui ler os contadores (o servidor pode estar a acordar, tenta Atualizar daqui a um minuto).';
+  else if(ST.visitas===null)st.textContent='A carregar…';
+  else{const t=Object.values(ST.desb||{}).reduce((s,n)=>s+n,0);
+    st.textContent='👁 '+ST.visitas.toLocaleString('pt-PT')+' visitas  ·  🔓 '+t.toLocaleString('pt-PT')+' desbloqueios no total'}
+  app.querySelectorAll('[data-s]').forEach(e=>{const p=g.pastas[e.dataset.s],n=ST.desb&&p?(ST.desb[p.nome]||0):null;e.textContent=n===null?'':'🔓 '+n.toLocaleString('pt-PT')+(n===1?' desbloqueio':' desbloqueios')})}
+async function carregaStats(){
+  ST.erro=false;ST.visitas=null;pintaStats();
+  try{const [v,d]=await Promise.all([fetch('/api/visitas').then(r=>r.json()),fetch('/api/desbloqueios').then(r=>r.json())]);
+    if(typeof v.total!=='number'||!d.pastas)throw 0;ST.visitas=v.total;ST.desb=d.pastas}catch(_){ST.erro=true}
+  pintaStats()}
+function parseTags(t){const vistos=new Set(),out=[];for(const x of String(t||'').split(/[,;\n]/)){const v=x.trim().replace(/\s+/g,' ').slice(0,30);if(v&&!vistos.has(v.toLowerCase())){vistos.add(v.toLowerCase());out.push(v)}}return out.slice(0,10)}
 async function saveG(){say('A guardar…');const r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha);gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
 async function delFile(p){try{const j=await api(p);await api(p,{method:'DELETE',body:JSON.stringify({message:'Apagar '+p,sha:j.sha,branch:cfg.branch})})}catch(_){}}
 function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);
@@ -52,12 +66,14 @@ async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let
       await put(c,await toB64(await capa(f)),'Adicionar capa');await put(s,await toB64(f),'Adicionar vídeo');
       p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type})}}
     await saveG()}catch(e){say('Erro: '+e.message);await saveG().catch(()=>{})}draw()}
-function draw(){app.innerHTML='<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
-  g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+'</h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div>'+
+function draw(){app.innerHTML='<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><input id="nt" placeholder="Tags (opcional, separadas por vírgula)" style="flex:1;min-width:12rem"></div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+  g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label><input data-t="'+i+'" value="'+esc((p.tags||[]).join(', '))+'" placeholder="ex.: anime, jogos" style="flex:1;min-width:10rem"></div>'+
   '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
   p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
-  $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,itens:[]});draw();await saveG()};
+  $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:parseTags($('#nt').value),itens:[]});draw();await saveG()};
+  $('#sr').onclick=carregaStats;pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
+  app.querySelectorAll('[data-t]').forEach(e=>e.onchange=async()=>{const t=parseTags(e.value);g.pastas[e.dataset.t].tags=t;e.value=t.join(', ');await saveG()});
   app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{g.pastas[e.dataset.a].anuncios=+e.value;await saveG()});
   app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f])});
   app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];if(!confirm('Apagar este ficheiro?'))return;

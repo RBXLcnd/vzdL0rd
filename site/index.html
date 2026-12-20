@@ -13,6 +13,15 @@
 body.hide main,body.hide #lb{visibility:hidden}
 body.hide::after{content:'Conteúdo protegido. Volte a esta janela para ver.';position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:2rem;background:var(--bg);color:var(--mut);z-index:99}
 *{box-sizing:border-box}
+.stack .nova{position:absolute;top:.6rem;right:.6rem;z-index:3;background:var(--acc);color:var(--bg);font-size:.75rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:.2rem .55rem;border-radius:3px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.busca{display:block;width:100%;max-width:26rem;box-sizing:border-box;padding:.6rem .9rem;margin:0 0 1rem;border-radius:6px;border:1px solid var(--card);background:var(--card);color:var(--fg);font:inherit}
+.busca:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.stack.off{display:none}
+.tags{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1.5rem}
+.tags button{all:unset;cursor:pointer;padding:.3rem .85rem;border-radius:999px;background:var(--card);font-size:.9rem}
+.tags button.on{background:var(--acc);color:var(--bg)}
+.tags button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.stack small{display:block;font-size:.8rem;color:var(--mut);margin-top:.1rem}
 .stack em{display:block;font-style:normal;font-size:.85rem;color:var(--acc);margin-top:.15rem}
 #msg{white-space:pre-line;position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg);z-index:98}
 #msg.on{display:grid}
@@ -54,16 +63,15 @@ main{padding:1rem clamp(1rem,5vw,3.5rem) 4rem}
 .vw .wc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:min(14vw,11vh);opacity:.2}
 .vw .wk{position:absolute;font-size:min(5vw,4vh);opacity:.6;animation:wmv 12s infinite}
 @keyframes wmv{0%,33%{top:4%;left:3%;right:auto;bottom:auto}33.01%,66%{top:4%;right:3%;left:auto;bottom:auto}66.01%,100%{bottom:12%;right:3%;top:auto;left:auto}}
-#vis{color:var(--mut);font-size:.85rem;text-align:center;padding:1.5rem 1rem}
+#vis{color:var(--mut);font-size:.9rem;margin-left:auto;white-space:nowrap}
 #cap{color:#ddd;margin-top:.8rem;min-height:1.5em}
 #lb button{position:absolute;background:none;border:0;color:#fff;font-size:2.2rem;cursor:pointer;padding:.5rem 1rem}
 #x{top:.5rem;right:.5rem}#pv{left:.3rem;top:50%}#nx{right:.3rem;top:50%}
 </style>
 </head>
 <body>
-<header><h1 id="t">Galeria</h1><button class="back" id="back" hidden>‹ Todas as pastas</button></header>
+<header><h1 id="t">Galeria</h1><button class="back" id="back" hidden>‹ Todas as pastas</button><span id="vis" hidden></span></header>
 <main id="m"></main>
-<footer id="vis" hidden></footer>
 <div id="msg" role="status"><div><p id="msgt"></p><button id="msgb" hidden></button></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Visualizador">
   <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Próximo">›</button>
@@ -114,6 +122,7 @@ function aoVoltar(){ // chamado ao carregar: processa o regresso do Linkvertise
     setTimeout(()=>irPasso(p,s+1),1800);return true}
   const u=lerLS(LS);u[p.nome]=horas()>0?Date.now()+horas()*36e5:Number.MAX_SAFE_INTEGER;gravaLS(LS,u);
   try{localStorage.removeItem(PEND)}catch(_){}
+  contaDesbloqueio(p);
   location.hash=encodeURIComponent(p.nome);return false}
 function abrirPasta(p){
   if(livre(p)){location.hash=encodeURIComponent(p.nome);return}
@@ -123,8 +132,12 @@ function home(){
   cur=null;$('#back').hidden=true;m.innerHTML='';
   if(!data.pastas.length){m.innerHTML='<p class="empty">Ainda não há pastas. Adicione-as no gallery.json.</p>';return}
   if(data.pastas.some(p=>total(p)>0))m.insertAdjacentHTML('beforeend','<p class="note">Você desbloqueia cada pasta apenas uma vez. Depois de desbloqueada, não precisa desbloquear de novo.</p>');
+  if(data.pastas.length>1){
+    const i=document.createElement('input');i.type='search';i.className='busca';i.placeholder='Pesquisar pasta…';i.value=busca;i.setAttribute('aria-label','Pesquisar pasta por nome');
+    i.oninput=()=>{busca=i.value;aplicaBusca()};m.append(i)}
+  const bt=barraTags();if(bt)m.append(bt);
   const g=document.createElement('div');g.className='grid';
-  data.pastas.forEach((p,n)=>{
+  ordenadas().filter(p=>!filtro||tagsDe(p).some(t=>t.toLowerCase()===filtro)).forEach(p=>{
     const b=document.createElement('button');b.className='stack';
     const nf=p.itens.filter(i=>!isVid(i)).length,nv=p.itens.length-nf;
     b.innerHTML='<div class="pile"><div class="b2"></div><div class="b1"></div><div class="top"></div></div><strong></strong><span></span>';
@@ -134,9 +147,13 @@ function home(){
     const e=document.createElement('em');
     e.textContent=total(p)===0?'':livre(p)?'Desbloqueada':'Bloqueada: '+total(p)+(total(p)>1?' anúncios':' anúncio');
     if(e.textContent)b.append(e);
+    b.dataset.n=p.nome;
+    if(ehNova(p))b.insertAdjacentHTML('afterbegin','<b class="nova">Nova</b>');
     b.onclick=()=>abrirPasta(p);
     g.append(b)});
-  m.append(g)}
+  m.append(g);
+  m.insertAdjacentHTML('beforeend','<p class="empty" id="nada" style="display:none">Nenhuma pasta encontrada.</p>');
+  pintaDesb();aplicaBusca()}
 function folder(p){
   cur=p;$('#back').hidden=false;m.innerHTML='';
   if(!p.itens.length){m.innerHTML='<p class="empty">Esta pasta está vazia.</p>';return}
@@ -173,6 +190,42 @@ function open(n){
   }else s.append(media(i,''));
   lb.classList.add('on');$('#x').focus()}
 function freeBlob(){if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}}
+let DESB={},filtro='',busca='';
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function aplicaBusca(){ // esconde as pastas cujo nome não contém o texto pesquisado
+  const q=norm(busca);let vis=0;
+  document.querySelectorAll('.stack[data-n]').forEach(b=>{const ok=!q||norm(b.dataset.n).includes(q);b.classList.toggle('off',!ok);if(ok)vis++});
+  const n=$('#nada');if(n)n.style.display=vis?'none':''}
+const tagsDe=p=>Array.isArray(p.tags)?p.tags:[];
+function barraTags(){ // botões para filtrar por tag (só aparece se alguma pasta tiver tags)
+  const mapa=new Map();
+  data.pastas.forEach(p=>tagsDe(p).forEach(t=>{const k=t.toLowerCase(),e=mapa.get(k)||{nome:t,n:0};e.n++;mapa.set(k,e)}));
+  if(!mapa.size)return null;
+  if(filtro&&!mapa.has(filtro))filtro='';
+  const d=document.createElement('div');d.className='tags';
+  const mk=(txt,k)=>{const b=document.createElement('button');b.textContent=txt;if(filtro===k)b.classList.add('on');b.onclick=()=>{filtro=k;home()};d.append(b)};
+  mk('Todas','');
+  [...mapa.entries()].sort((a,b)=>a[1].nome.localeCompare(b[1].nome,'pt-BR')).forEach(([k,e])=>mk(e.nome+' ('+e.n+')',k));
+  return d}
+// pasta "nova": criada há menos de data.dias_nova dias (por defeito 7; 0 desliga o selo)
+const ehNova=p=>{const d=data.dias_nova===undefined?7:+data.dias_nova,t=Date.parse(p.criada||'');return d>0&&t>0&&Date.now()-t<d*864e5&&Date.now()>=t-864e5};
+// mais desbloqueadas primeiro; em caso de empate mantém a ordem do gallery.json
+const ordenadas=()=>data.pastas.map((p,i)=>[p,i]).sort((a,b)=>(DESB[b[0].nome]||0)-(DESB[a[0].nome]||0)||a[1]-b[1]).map(x=>x[0]);
+function pintaDesb(){ // mostra "N desbloqueios" nas pastas que já foram desbloqueadas
+  document.querySelectorAll('.stack[data-n]').forEach(b=>{
+    const n=DESB[b.dataset.n]||0;let e=b.querySelector('small');
+    if(!n){if(e)e.remove();return}
+    if(!e){e=document.createElement('small');b.append(e)}
+    e.textContent='🔓 '+n.toLocaleString('pt-BR')+(n===1?' desbloqueio':' desbloqueios')})}
+function desbloqueios(){
+  const u=(data.contador_url||'').replace(/\/$/,'');
+  fetch(u+'/api/desbloqueios').then(r=>r.json()).then(d=>{if(!d||!d.pastas)return;
+    const antes=ordenadas().map(p=>p.nome).join('|');DESB=d.pastas;
+    if(!cur&&!location.hash&&ordenadas().map(p=>p.nome).join('|')!==antes)home();else pintaDesb()}).catch(()=>{})}
+function contaDesbloqueio(p){ // chamado 1 vez quando a pessoa conclui todos os anúncios da pasta
+  const u=(data.contador_url||'').replace(/\/$/,'');
+  fetch(u+'/api/desbloqueio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pasta:p.nome}),keepalive:true})
+    .then(r=>r.json()).then(d=>{if(typeof d.total==='number'){DESB[p.nome]=d.total}}).catch(()=>{})}
 function visitas(){ // contador de visitas
   const u=(data.contador_url||'').replace(/\/$/,''); // vazio = o próprio site
   let novo=false;try{novo=!sessionStorage.getItem('gal_v');sessionStorage.setItem('gal_v','1')}catch(_){}
@@ -194,7 +247,7 @@ addEventListener('keydown',e=>{if(e.key==='PrintScreen'||(e.metaKey&&e.shiftKey&
 ['contextmenu','dragstart','copy'].forEach(ev=>addEventListener(ev,e=>e.preventDefault()));
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['s','u','p'].includes(e.key.toLowerCase()))e.preventDefault()});
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas()});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios()});
 </script>
 </body>
 </html>
