@@ -134,14 +134,15 @@ function fqBarra(a,espera){
   let b=$('#fqb');
   if(!a){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='fqb';b.className='upw';b.setAttribute('role','progressbar');b.setAttribute('aria-valuemin','0');b.setAttribute('aria-valuemax','100');
-    b.innerHTML='<div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div>';$('#fq').after(b)}
+    b.innerHTML='<div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div><div class="mut uper" style="font-size:.8rem;margin-top:.3rem"></div>';$('#fq').after(b)}
   const marca=a.etapa==='A marcar',pc=Math.max(0,Math.min(100,Math.round(a.frac*100)));
   const onde=a.pasta?'pasta «'+a.pasta+'»':a.src.split('/').pop();
   b.dataset.e=a.frac>0?'':'ind';
   b.querySelector('.upl').textContent=a.etapa+' · '+onde+(espera?' · +'+espera+' à espera':'');
   let eta='';if(marca&&a.frac>.12&&a.seg>3){const f=Math.max(0,a.seg*(1-a.frac)/a.frac);eta=' · faltam ~'+(f<90?Math.max(1,Math.round(f))+' s':Math.round(f/60)+' min')}
   b.querySelector('.upp').textContent=pc+'%'+eta;
-  b.querySelector('i').style.width=pc+'%';b.setAttribute('aria-valuenow',pc)}
+  b.querySelector('i').style.width=pc+'%';b.setAttribute('aria-valuenow',pc);
+  b.querySelector('.uper').textContent=a.tentativa>1?'Tentativa '+a.tentativa+' de '+(a.max||5)+(a.anterior?' · a anterior falhou: '+a.anterior:''):''}
 async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.getItem('adm_pw')))return;
   try{const r=await tkApi('/fila');
     if(!r.configurada){e.textContent='Ainda não configurada: faltam GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render (ver LEIA-ME).';return}
