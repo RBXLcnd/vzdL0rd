@@ -44,7 +44,14 @@
       "anuncios": 1,
       "criada": "2026-12-20T02:42:23.815Z",
       "tags": [],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/mellace/mxv8qny61.dat",
+          "capa": "media/mellace/mxv8qny61-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ]
 }
