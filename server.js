@@ -269,7 +269,7 @@ app.post('/api/admin/fila', soAdmin, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 app.get('/api/admin/fila', soAdmin, async (_req, res) => {
-  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()) }); }
+  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {

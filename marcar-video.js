@@ -33,19 +33,45 @@ function filtro() {
 
 const jaTemMarca = buf => buf.subarray(0, 4 << 20).includes(ETIQUETA);
 
-function correr(args) {
-  return new Promise((ok, no) => {
-    const p = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+// Duração do vídeo em segundos (o ffmpeg escreve-a ao abrir o ficheiro); null se não conseguir saber.
+function duracao(ficheiro) {
+  return new Promise(ok => {
+    const p = spawn(FFMPEG, ['-hide_banner', '-i', ficheiro], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
+    p.stderr.on('data', d => { err = (err + d).slice(0, 8000); });
+    const t = setTimeout(() => { p.kill('SIGKILL'); ok(null); }, 15000);
+    p.on('error', () => { clearTimeout(t); ok(null); });
+    p.on('close', () => {
+      clearTimeout(t);
+      const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
+      const seg = m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : 0;
+      ok(seg > 0 ? seg : null);
+    });
+  });
+}
+
+// onp(fração 0..1) é chamado enquanto o ffmpeg trabalha; dur = duração do vídeo em segundos (ou null)
+function correr(args, onp, dur) {
+  return new Promise((ok, no) => {
+    const p = spawn(FFMPEG, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '', resto = '';
     p.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    p.stdout.on('data', d => {
+      resto += d;
+      const linhas = resto.split('\n'); resto = linhas.pop();
+      for (const l of linhas) {
+        const m = /^out_time_(?:us|ms)=(\d+)/.exec(l);   // (o "ms" do ffmpeg está, na verdade, em microssegundos)
+        if (m && onp && dur) onp(Math.max(0, Math.min(0.99, (+m[1] / 1e6) / dur)));
+      }
+    });
     const t = setTimeout(() => { p.kill('SIGKILL'); no(new Error('O ffmpeg demorou demasiado')); }, TEMPO_MAX);
     p.on('error', e => { clearTimeout(t); no(new Error('Não consegui correr o ffmpeg: ' + e.message)); });
     p.on('close', c => { clearTimeout(t); c === 0 ? ok() : no(new Error('ffmpeg falhou: ' + err.trim().split('\n').slice(-3).join(' | '))); });
   });
 }
 
-// buf: ficheiro de vídeo original. Devolve { buf, jaTinha }
-async function marcar(buf, ext) {
+// buf: ficheiro de vídeo original. Devolve { buf, jaTinha }.  onp(0..1) = progresso (opcional)
+async function marcar(buf, ext, onp) {
   ext = String(ext || 'mp4').toLowerCase();
   if (!EXTS.has(ext)) throw new Error('Formato de vídeo não suportado: ' + ext);
   if (jaTemMarca(buf)) return { buf, jaTinha: true };
@@ -53,11 +79,12 @@ async function marcar(buf, ext) {
   const ent = path.join(dir, 'in.' + ext), sai = path.join(dir, 'out.mp4');
   try {
     await fs.writeFile(ent, buf);
-    await correr(['-y', '-loglevel', 'error', '-i', ent,
+    const dur = onp ? await duracao(ent) : null;
+    await correr(['-y', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-i', ent,
       '-map', '0:v:0', '-map', '0:a:0?', '-vf', filtro(),
       '-c:v', 'libx264', '-crf', '26', '-preset', 'veryfast',
       '-c:a', 'aac', '-b:a', '128k',
-      '-metadata', 'comment=' + ETIQUETA, '-movflags', '+faststart', '-f', 'mp4', sai]);
+      '-metadata', 'comment=' + ETIQUETA, '-movflags', '+faststart', '-f', 'mp4', sai], onp, dur);
     return { buf: await fs.readFile(sai), jaTinha: false };
   } finally {
     fs.rm(dir, { recursive: true, force: true }).catch(() => {});
