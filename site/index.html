@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galeria</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{--bg:#e8e6e1;--fg:#22252b;--mut:#6d7078;--card:#d9d6cf;--acc:#2f4bff;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#ecebe7;--mut:#9a9ca3;--card:#2a2d34;--acc:#8fa0ff;color-scheme:dark}}
@@ -155,16 +157,25 @@ header,main{position:relative;z-index:1}
 .ganhar a:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.25)}
 .ganhar a:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 .ganhar small{flex-basis:100%;font-size:.75rem;color:var(--mut)}
+.sk>div{aspect-ratio:4/3;border-radius:6px;background:linear-gradient(100deg,var(--card) 30%,color-mix(in srgb,var(--card) 60%,#fff) 50%,var(--card) 70%);background-size:200% 100%;animation:shm 1.3s linear infinite}
+@keyframes shm{to{background-position:-200% 0}}
+#up{position:fixed;left:1rem;bottom:1rem;z-index:8;width:2.6rem;height:2.6rem;border-radius:50%;border:0;background:var(--card);color:var(--fg);font-size:1.2rem;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:transform .2s}
+#up[hidden]{display:none}
+#up:hover{transform:translateY(-2px)}
+html{scrollbar-width:thin;scrollbar-color:var(--mut) transparent}
+::selection{background:var(--acc);color:var(--bg)}
+.stack strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
 <header><h1 id="t">Galeria</h1><span class="count" id="cnt" hidden></span><button class="back" id="back" hidden>‹ Todas as pastas</button><span id="vis" hidden></span></header>
-<main id="m"></main>
+<main id="m"><div class="grid sk" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div><div></div></div><p class="empty" id="acordar" hidden>O servidor está a acordar, isto pode demorar até um minuto…</p></main>
 <div id="msg" role="status"><div><p id="msgt"></p><button id="msgb" hidden></button></div></div>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Visualizador">
   <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Próximo">›</button>
   <div id="ct"></div><div id="stage"></div><div id="cap"></div>
 </div>
+<button id="up" aria-label="Voltar ao topo" hidden>↑</button>
 <button id="sup" aria-label="Abrir suporte">💬 Suporte<span id="supb" hidden></span></button>
 <aside id="sp" aria-label="Suporte" hidden>
   <div class="sph"><button id="spb" aria-label="Voltar" hidden>‹</button><strong id="spt">Suporte</strong><button id="spx" aria-label="Fechar">×</button></div>
@@ -177,10 +188,11 @@ const isVid=i=>i.tipo==='video';
 // texto com o número de fotos e vídeos de uma pasta, ex.: "12 fotos e 3 vídeos"
 const contagem=p=>{const nf=p.itens.filter(i=>!isVid(i)).length,nv=p.itens.length-nf;
   return [nf&&nf+(nf>1?' fotos':' foto'),nv&&nv+(nv>1?' vídeos':' vídeo')].filter(Boolean).join(' e ')||'Vazia'};
-const media=(i,cls='thumb')=>{
+const thumb=(s,w)=>(data.contador_url||'').replace(/\/$/,'')+'/thumb?src='+encodeURIComponent(s)+'&w='+w; // foto reduzida (rápida)
+const media=(i,cls='thumb',w=0)=>{
   let e;
   if(isVid(i)&&!i.capa){e=document.createElement('div');e.className='ph '+cls;e.textContent='▶';return e}
-  e=document.createElement('img');const ok=()=>e.classList.add('ok');e.onload=ok;e.onerror=ok;e.src=encodeURI(isVid(i)?i.capa:i.src);e.draggable=false;e.loading='lazy';e.alt='';
+  e=document.createElement('img');const ok=()=>e.classList.add('ok'),o=isVid(i)?i.capa:i.src;let tent=0;e.onload=ok;e.onerror=()=>{if(w&&!tent++)e.src=encodeURI(o);else ok()};e.src=w&&/^media\/.+\.jpg$/.test(o)?thumb(o,w):encodeURI(o);e.draggable=false;e.loading='lazy';e.decoding='async';e.alt='';
   if(cls)e.className=cls;return e};
 let blobUrl=null,tok=0;
 const LKC='<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',LKO='<svg class="lk o" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>';
@@ -247,9 +259,9 @@ function home(){
     b.innerHTML='<div class="pile"><div class="b2"></div><div class="b1"></div><div class="top"></div></div><strong></strong><span></span>';
     b.querySelector('strong').textContent=p.nome;
     b.querySelector('span').textContent=contagem(p);
-    if(p.itens[0])b.querySelector('.top').append(media(p.itens[0]));
-    if(p.itens[1])b.querySelector('.b1').append(media(p.itens[1]));
-    if(p.itens[2])b.querySelector('.b2').append(media(p.itens[2]));
+    if(p.itens[0])b.querySelector('.top').append(media(p.itens[0],'thumb',480));
+    if(p.itens[1])b.querySelector('.b1').append(media(p.itens[1],'thumb',320));
+    if(p.itens[2])b.querySelector('.b2').append(media(p.itens[2],'thumb',320));
     const e=document.createElement('em');
     e.textContent=total(p)===0?'':livre(p)?'Desbloqueada':'Bloqueada: '+total(p)+(total(p)>1?' anúncios':' anúncio');
     if(e.textContent)b.append(e);
@@ -268,7 +280,7 @@ function folder(p){
   if(!p.itens.length){m.innerHTML='<p class="empty">Esta pasta está vazia.</p>';return}
   const g=document.createElement('div');g.className='masonry';
   p.itens.forEach((i,n)=>{
-    const b=document.createElement('button');b.className='tile';b.style.setProperty('--i',Math.min(n,14));b.append(media(i,''));
+    const b=document.createElement('button');b.className='tile';b.style.setProperty('--i',Math.min(n,14));b.append(media(i,'',480));
     if(isVid(i))b.insertAdjacentHTML('beforeend','<span class="play">▶ vídeo</span>');
     b.setAttribute('aria-label',isVid(i)?'Abrir vídeo':'Abrir foto');
     b.onclick=()=>open(n);g.append(b)});
@@ -302,7 +314,8 @@ function open(n){
       v.src=blobUrl;$('#cap').textContent=''
     }).catch(falha)
   }else s.append(media(i,''));
-  lb.classList.add('on');$('#x').focus()}
+  lb.classList.add('on');$('#x').focus();
+  [idx-1,idx+1].forEach(k=>{const j=cur.itens[(k+cur.itens.length)%cur.itens.length];if(j&&!isVid(j)){const im=new Image();im.src=encodeURI(j.src)}})}
 function freeBlob(){if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}}
 let DESB={},filtro='',busca='';
 const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -350,6 +363,11 @@ function closeLb(){tok++;lb.classList.remove('on');$('#stage').innerHTML='';free
 $('#x').onclick=closeLb;$('#pv').onclick=()=>open(idx-1);$('#nx').onclick=()=>open(idx+1);
 $('#back').onclick=()=>{location.hash=''};
 lb.onclick=e=>{if(e.target===lb)closeLb()};
+let tx=null;
+lb.addEventListener('touchstart',e=>{tx=e.touches.length===1&&!e.target.closest('video')?e.touches[0].clientX:null},{passive:true});
+lb.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>60)open(idx+(dx<0?1:-1))},{passive:true});
+$('#up').onclick=()=>scrollTo({top:0,behavior:'smooth'});
+addEventListener('scroll',()=>{const h=scrollY<600;if($('#up').hidden!==h)$('#up').hidden=h},{passive:true});
 addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;
   if(e.key==='Escape')closeLb();if(e.key==='ArrowLeft')open(idx-1);if(e.key==='ArrowRight')open(idx+1)});
 addEventListener('hashchange',route);
@@ -426,7 +444,8 @@ $('#sup').onclick=()=>{$('#sp').hidden=false;$('#sup').hidden=true;spLista()};
 $('#spx').onclick=()=>{spPara();$('#sp').hidden=true;$('#sup').hidden=false;spResumo()};
 $('#spb').onclick=spLista;
 setInterval(()=>{if(!document.hidden&&$('#sp').hidden)spResumo()},60000);
-fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
+setTimeout(()=>{const a=$('#acordar');if(a)a.hidden=false},5000);
+fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d;m.innerHTML=''}).catch(()=>{
   m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();spResumo()});
 </script>
 </body>
