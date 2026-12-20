@@ -85,6 +85,15 @@
           "mime": "video/mp4"
         }
       ]
+    },
+    {
+      "nome": "Cascavel",
+      "anuncios": 1,
+      "criada": "2026-12-20T17:10:22.903Z",
+      "tags": [
+        "Homem"
+      ],
+      "itens": []
     }
   ],
   "tags_disponiveis": [
