@@ -1,25 +1,15 @@
 <!DOCTYPE html>
-<html lang="pt">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Admin</title>
-<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin</title>
 <style>
 :root{--bg:#e8e6e1;--fg:#22252b;--mut:#6d7078;--card:#d9d6cf;--acc:#2f4bff;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#ecebe7;--mut:#9a9ca3;--card:#2a2d34;--acc:#8fa0ff;color-scheme:dark}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:400 1rem/1.5 system-ui,sans-serif;padding:clamp(1rem,4vw,2.5rem);max-width:760px;margin-inline:auto}
-h1{margin:0 0 1rem;letter-spacing:-.02em}
-h2{margin:0 0 .5rem;font-size:1.1rem}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:400 1rem/1.5 system-ui,sans-serif;padding:clamp(1rem,4vw,2.5rem);max-width:760px;margin-inline:auto}
+h1{margin:0 0 1rem;letter-spacing:-.02em}h2{margin:0 0 .5rem;font-size:1.1rem}
 input,button,textarea{font:inherit;padding:.5rem .7rem;border-radius:4px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}
-button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}
-button.s{background:none;color:var(--acc);padding:.2rem .5rem}
-.box{background:var(--card);border-radius:6px;padding:1rem;margin:0 0 1rem}
-.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
-.it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}
-.mut{color:var(--mut);font-size:.9rem}
+button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{background:none;color:var(--acc);padding:.2rem .5rem}
+.box{background:var(--card);border-radius:6px;padding:1rem;margin:0 0 1rem}.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
+.it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}.mut{color:var(--mut);font-size:.9rem}
 #st{position:sticky;bottom:0;background:var(--acc);color:var(--bg);padding:.5rem 1rem;border-radius:4px;display:none}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;flex:1}
 .chip{background:none;color:var(--fg);border:1px solid var(--mut);border-radius:999px;padding:.25rem .8rem;font-size:.9rem}
@@ -31,14 +21,8 @@ button.s{background:none;color:var(--acc);padding:.2rem .5rem}
 .mb.a{align-self:flex-end;background:var(--acc);color:var(--bg)}
 .mb small{display:block;opacity:.65;font-size:.7rem}
 textarea{resize:vertical}
-</style>
-</head>
-<body>
-<h1>Admin</h1>
-<div id="tkw"></div>
-<div id="app"></div>
-<div id="st" role="status"></div>
-
+</style></head><body>
+<h1>Admin</h1><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
 let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
@@ -48,424 +32,134 @@ async function seal(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)
 async function unseal(txt,pw){const u=_b64d(txt.trim());return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},await _key(pw,u.slice(0,16)),u.slice(28))))}
 async function saveVault(){const txt=await seal(cfg,PW);let sha;try{sha=(await api('admin-cfg.txt')).sha}catch(_){}await put('admin-cfg.txt',btoa(txt),'Atualizar acesso',sha)}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const contagem=p=>{const nf=p.itens.filter(i=>i.tipo!=='video').length,nv=p.itens.length-nf;return [nf&&nf+(nf>1?' fotos':' foto'),nv&&nv+(nv>1?' vídeos':' vídeo')].filter(Boolean).join(' e ')||'Vazia'};
+// texto com o número de fotos e vídeos de uma pasta, ex.: "12 fotos e 3 vídeos"
+const contagem=p=>{const nf=p.itens.filter(i=>i.tipo!=='video').length,nv=p.itens.length-nf;
+  return [nf&&nf+(nf>1?' fotos':' foto'),nv&&nv+(nv>1?' vídeos':' vídeo')].filter(Boolean).join(' e ')||'Vazia'};
 const say=t=>{const e=$('#st');e.textContent=t;e.style.display=t?'block':'none'};
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const BASE='site/';
 const api=(path,o={})=>fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+BASE+path+(o.method?'':'?ref='+cfg.branch+'&t='+Date.now()),{...o,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.message||r.status);return j});
 const put=(path,b64,msg,sha)=>api(path,{method:'PUT',body:JSON.stringify({message:msg,content:b64,branch:cfg.branch,...(sha?{sha}:{})})});
 const toB64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
-async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));g.pastas=g.pastas||[];if(!Array.isArray(g.tags_disponiveis)){const s=new Map();g.pastas.forEach(p=>(p.tags||[]).forEach(t=>{if(!s.has(t.toLowerCase()))s.set(t.toLowerCase(),t)}));g.tags_disponiveis=[...s.values()]}}
+async function loadG(){const j=await api('gallery.json');gsha=j.sha;g=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));g.pastas=g.pastas||[];
+  if(!Array.isArray(g.tags_disponiveis)){const s=new Map();g.pastas.forEach(p=>(p.tags||[]).forEach(t=>{if(!s.has(t.toLowerCase()))s.set(t.toLowerCase(),t)}));g.tags_disponiveis=[...s.values()]}}
 let NT=[],tmr;
 let ST={visitas:null,desb:null,erro:false,tentou:false};
 function pintaStats(){
-const st=$('#st');if(!st)return;
-if(ST.erro)st.textContent='Não consegui ler os contadores (o servidor pode estar a acordar, tenta Atualizar daqui a um minuto).';
-else if(ST.visitas===null)st.textContent='A carregar…';
-else{const t=Object.values(ST.desb||{}).reduce((s,n)=>s+n,0);st.textContent='👁 '+ST.visitas.toLocaleString('pt-PT')+' visitas  ·  🔓 '+t.toLocaleString('pt-PT')+' desbloqueios no total'}
-app.querySelectorAll('[data-s]').forEach(e=>{const p=g.pastas[e.dataset.s],n=ST.desb&&p?(ST.desb[p.nome]||0):null;e.textContent=n===null?'':'🔓 '+n.toLocaleString('pt-PT')+(n===1?' desbloqueio':' desbloqueios')})}
-async function carregaStats(){ST.erro=false;ST.visitas=null;pintaStats();try{const [v,d]=await Promise.all([fetch('/api/visitas').then(r=>r.json()),fetch('/api/desbloqueios').then(r=>r.json())]);if(typeof v.total!=='number'||!d.pastas)throw 0;ST.visitas=v.total;ST.desb=d.pastas}catch(_){ST.erro=true}pintaStats()}
+  const st=$('#st');if(!st)return;
+  if(ST.erro)st.textContent='Não consegui ler os contadores (o servidor pode estar a acordar, tenta Atualizar daqui a um minuto).';
+  else if(ST.visitas===null)st.textContent='A carregar…';
+  else{const t=Object.values(ST.desb||{}).reduce((s,n)=>s+n,0);
+    st.textContent='👁 '+ST.visitas.toLocaleString('pt-PT')+' visitas  ·  🔓 '+t.toLocaleString('pt-PT')+' desbloqueios no total'}
+  app.querySelectorAll('[data-s]').forEach(e=>{const p=g.pastas[e.dataset.s],n=ST.desb&&p?(ST.desb[p.nome]||0):null;e.textContent=n===null?'':'🔓 '+n.toLocaleString('pt-PT')+(n===1?' desbloqueio':' desbloqueios')})}
+async function carregaStats(){
+  ST.erro=false;ST.visitas=null;pintaStats();
+  try{const [v,d]=await Promise.all([fetch('/api/visitas').then(r=>r.json()),fetch('/api/desbloqueios').then(r=>r.json())]);
+    if(typeof v.total!=='number'||!d.pastas)throw 0;ST.visitas=v.total;ST.desb=d.pastas}catch(_){ST.erro=true}
+  pintaStats()}
 const chips=(sel,attr,i)=>g.tags_disponiveis.length?'<div class="chips">'+g.tags_disponiveis.map((t,k)=>'<button type="button" class="chip'+(sel.includes(t)?' on':'')+'" data-'+attr+'="'+(i===undefined?'':i+',')+k+'">'+esc(t)+'</button>').join('')+'</div>':'<span class="mut">Cria primeiro tags na caixa "Tags".</span>';
 async function saveG(){say('A guardar…');const r=await put('gallery.json',btoa(unescape(encodeURIComponent(JSON.stringify(g,null,2)))),'Atualizar galeria',gsha);gsha=r.content.sha;say('Guardado no GitHub. O Render vai publicar a alteração dentro de alguns minutos.');setTimeout(()=>say(''),4000)}
 async function delFile(p){try{const j=await api(p);await api(p,{method:'DELETE',body:JSON.stringify({message:'Apagar '+p,sha:j.sha,branch:cfg.branch})})}catch(_){}}
-function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);x.save();x.font='bold '+f+'px Arial,sans-serif';x.fillStyle='rgba(255,255,255,.24)';x.textBaseline='top';const px=x.measureText(T).width*1.9,py=f*4.2,D=Math.hypot(w,h);x.translate(w/2,h/2);x.rotate(-Math.PI/6);for(let j=0,y=-D;y<D;y+=py,j++)for(let a=-D;a<D;a+=px)x.fillText(T,a+(j%2?px/2:0),y);x.restore();const f2=Math.max(24,L/12|0);x.font='bold '+f2+'px Arial,sans-serif';x.textBaseline='alphabetic';const X=w-x.measureText(T).width-L/40,Y=h-L/30;x.fillStyle='rgba(0,0,0,.43)';x.fillText(T,X+2,Y+2);x.fillStyle='rgba(255,255,255,.6)';x.fillText(T,X,Y)}
+function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f=Math.max(18,L/18|0);
+  x.save();x.font='bold '+f+'px Arial,sans-serif';x.fillStyle='rgba(255,255,255,.24)';x.textBaseline='top';
+  const px=x.measureText(T).width*1.9,py=f*4.2,D=Math.hypot(w,h);x.translate(w/2,h/2);x.rotate(-Math.PI/6);
+  for(let j=0,y=-D;y<D;y+=py,j++)for(let a=-D;a<D;a+=px)x.fillText(T,a+(j%2?px/2:0),y);x.restore();
+  const f2=Math.max(24,L/12|0);x.font='bold '+f2+'px Arial,sans-serif';x.textBaseline='alphabetic';
+  const X=w-x.measureText(T).width-L/40,Y=h-L/30;x.fillStyle='rgba(0,0,0,.43)';x.fillText(T,X+2,Y+2);x.fillStyle='rgba(255,255,255,.6)';x.fillText(T,X,Y)}
 const jpg=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.88));
-async function foto(f){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);wm(c);return jpg(c)}
-const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(f);v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onerror=()=>no(new Error('Não consegui ler o vídeo '+f.name));v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
-  // Processamento do vídeo: a marca é incorporada no próprio ficheiro.
-let ffmpegInstance = null;
-let ffmpegReady = null;
-
-async function marcaVideo(file) {
-  if (!window.FFmpeg || !window.FFmpeg.createFFmpeg) {
-    throw new Error('Não foi possível carregar o processador de vídeo.');
-  }
-
-  if (!ffmpegInstance) {
-    ffmpegInstance = window.FFmpeg.createFFmpeg({
-      log: false,
-      corePath: 'https://unpkg.com/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js'
-    });
-    ffmpegReady = ffmpegInstance.load();
-  }
-
-  await ffmpegReady;
-
-  const video = document.createElement('video');
-  video.muted = true;
-  video.preload = 'metadata';
-  const objectUrl = URL.createObjectURL(file);
-
-  try {
-    await new Promise((resolve, reject) => {
-      video.onloadedmetadata = resolve;
-      video.onerror = () => reject(new Error('Não foi possível ler o vídeo.'));
-      video.src = objectUrl;
-    });
-
-    if (!video.videoWidth || !video.videoHeight) {
-      throw new Error('Não foi possível detetar a resolução do vídeo.');
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    wm(canvas);
-
-    const overlay = await new Promise(resolve =>
-      canvas.toBlob(resolve, 'image/png')
-    );
-
-    if (!overlay) throw new Error('Não foi possível criar a marca de água.');
-
-    const input = 'entrada_video';
-    const watermark = 'marca.png';
-    const output = 'video_final.mp4';
-    const { fetchFile } = window.FFmpeg;
-
-    ffmpegInstance.FS('writeFile', input, await fetchFile(file));
-    ffmpegInstance.FS('writeFile', watermark, await fetchFile(overlay));
-
-    await ffmpegInstance.run(
-      '-i', input,
-      '-i', watermark,
-      '-filter_complex', 'overlay=0:0',
-      '-c:v', 'libx264',
-      '-preset', 'ultrafast',
-      '-crf', '26',
-      '-c:a', 'aac',
-      '-b:a', '128k',
-      '-movflags', '+faststart',
-      output
-    );
-
-    const data = ffmpegInstance.FS('readFile', output);
-
-    const result = new File(
-      [data.buffer],
-      file.name.replace(/\.[^.]+$/, '') + '-com-marca.mp4',
-      { type: 'video/mp4' }
-    );
-
-    for (const name of [input, watermark, output]) {
-      try { ffmpegInstance.FS('unlink', name); } catch (_) {}
-    }
-
-    return result;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
+async function foto(f){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);wm(c);return jpg(c)}
+const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(f);
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onerror=()=>no(new Error('Não consegui ler o vídeo '+f.name));
+  v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
 const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'pasta';
-
-async function enviar(i,files){
-  const p=g.pastas[i],dir='media/'+slug(p.nome);
-  let n=0;
-
-  try {
-    for(const f of files){
-      n++;
-      say('A enviar '+n+' de '+files.length+': '+f.name);
-      const id=Date.now().toString(36)+n;
-
-      if(f.type.startsWith('image/')){
-        const s=dir+'/'+id+'.jpg';
-        await put(s,await toB64(await foto(f)),'Adicionar foto');
-        p.itens.push({tipo:'foto',src:s});
-      }
-      else if(f.type.startsWith('video/')){
-        const s=dir+'/'+id+'.dat';
-        const c=dir+'/'+id+'-capa.jpg';
-
-        say('A aplicar a marca de água em '+f.name+'…');
-
-        const videoComMarca = await marcaVideo(f);
-
-        await put(c,await toB64(await capa(f)),'Adicionar capa');
-        await put(s,await toB64(videoComMarca),'Adicionar vídeo com marca');
-
-        p.itens.push({
-          tipo:'video',
-          src:s,
-          capa:c,
-          mime:'video/mp4'
-        });
-      }
-    }
-
-    await saveG();
-  } catch(e) {
-    say('Erro: '+e.message);
-    await saveG().catch(()=>{});
-  }
-
-  draw();
-}
-
+async function enviar(i,files){const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0;
+  try{for(const f of files){n++;say('A enviar '+n+' de '+files.length+': '+f.name);const id=Date.now().toString(36)+n;
+    if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg';await put(s,await toB64(await foto(f)),'Adicionar foto');p.itens.push({tipo:'foto',src:s})}
+    else if(f.type.startsWith('video/')){const s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg';
+      await put(c,await toB64(await capa(f)),'Adicionar capa');await put(s,await toB64(f),'Adicionar vídeo');
+      p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type})}}
+    await saveG()}catch(e){say('Erro: '+e.message);await saveG().catch(()=>{})}draw()}
 /* ---- Tickets (chat com os visitantes) ---- */
 let TKid=null,tkInit=false,tkN=-1,tkTok=0;
 const hhmm=t=>new Date(t).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const tkPw=ask=>PW||sessionStorage.getItem('adm_pw')||(ask?(prompt('Código de admin (para ver os tickets):')||''):'');
 const tkErr=t=>{const e=$('#tkerr');if(e)e.textContent=t||''};
-
 async function tkApi(path,o={}){
-  const pw=tkPw(true);
-  if(!pw)throw new Error('Sem código');
+  const pw=tkPw(true);if(!pw)throw new Error('Sem código');
   const r=await fetch('/api/admin'+path,{...o,headers:{'Content-Type':'application/json','x-admin':pw}});
   const j=await r.json().catch(()=>({}));
   if(r.status===401){sessionStorage.removeItem('adm_pw');PW='';throw new Error('Código errado')}
   if(!r.ok)throw new Error(j.erro||'Falhou');
-  PW=pw;
-  sessionStorage.setItem('adm_pw',pw);
-  return j
-}
-
+  PW=pw;sessionStorage.setItem('adm_pw',pw);return j}
 function initTk(){
-  if(tkInit)return;
-  tkInit=true;
-  $('#tkw').className='box';
-  tkLista(false);
-  setInterval(()=>{if(document.hidden||!tkPw(false))return;TKid?tkPull():tkLista(false)},8000)
-}
-
+  if(tkInit)return;tkInit=true;$('#tkw').className='box';tkLista(false);
+  setInterval(()=>{if(document.hidden||!tkPw(false))return;TKid?tkPull():tkLista(false)},8000)}
 async function tkLista(ask){
-  const w=$('#tkw'),my=++tkTok;
-  TKid=null;
-  if(!tkPw(ask)){
-    w.innerHTML='<h2>Tickets</h2><div class="row"><button id="tko">Abrir tickets</button></div>';
-    $('#tko').onclick=()=>tkLista(true);
-    return
-  }
-  try{
-    const l=await tkApi('/tickets');
-    if(my!==tkTok)return;
+  const w=$('#tkw'),my=++tkTok;TKid=null;
+  if(!tkPw(ask)){w.innerHTML='<h2>Tickets</h2><div class="row"><button id="tko">Abrir tickets</button></div>';$('#tko').onclick=()=>tkLista(true);return}
+  try{const l=await tkApi('/tickets');if(my!==tkTok)return;
     const nao=l.filter(t=>t.naoLido).length;
     w.innerHTML='<h2>Tickets'+(nao?' <span class="bdg">'+nao+' nova'+(nao>1?'s':'')+'</span>':'')+'</h2>'+
       (l.length?l.map(t=>'<div class="it tkr" data-tk="'+esc(t.id)+'"><span><b>'+esc(t.assunto)+'</b> <span class="mut">· '+esc(t.nome||'Anónimo')+' · '+(t.estado==='fechado'?'fechado':'aberto')+' · '+hhmm(t.atualizado)+'</span><br><span class="mut">'+(t.ultima?(t.ultima.de==='admin'?'Tu: ':'')+esc(t.ultima.texto):'')+'</span></span>'+(t.naoLido?'<span class="bdg">nova</span>':'')+'</div>').join(''):'<p class="mut">Ainda não há tickets.</p>');
     w.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>tkAbre(b.dataset.tk))
-  }catch(e){
-    if(my!==tkTok)return;
-    w.innerHTML='<h2>Tickets</h2><p class="mut">'+esc(e.message)+'</p><div class="row"><button id="tko">Tentar de novo</button></div>';
-    $('#tko').onclick=()=>tkLista(true)
-  }
-}
-
+  }catch(e){if(my!==tkTok)return;w.innerHTML='<h2>Tickets</h2><p class="mut">'+esc(e.message)+'</p><div class="row"><button id="tko">Tentar de novo</button></div>';$('#tko').onclick=()=>tkLista(true)}}
 function tkAbre(id){
-  const w=$('#tkw');
-  ++tkTok;
-  TKid=id;
-  tkN=-1;
+  const w=$('#tkw');++tkTok;TKid=id;tkN=-1;
   w.innerHTML='<div class="row"><button class="s" id="tkb">‹ Voltar</button><h2 id="tkh" style="margin:0;flex:1"></h2><button class="s" id="tke"></button><button class="s" id="tkd">Apagar</button></div><div id="tkm" class="tkm"></div><div class="mut" id="tkerr"></div><div class="row"><textarea id="tki" rows="2" maxlength="2000" placeholder="Responder… (Enter envia, Shift+Enter muda de linha)" style="flex:1;min-width:12rem"></textarea><button id="tks">Enviar</button></div>';
   $('#tkb').onclick=()=>tkLista(true);
   $('#tks').onclick=tkEnvia;
   $('#tki').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();tkEnvia()}};
-  $('#tke').onclick=async()=>{
-    try{await tkApi('/tickets/'+id+'/estado',{method:'POST',body:JSON.stringify({estado:$('#tke').dataset.e==='aberto'?'fechado':'aberto'})});tkN=-1;tkPull()}
-    catch(e){tkErr(e.message)}
-  };
-  $('#tkd').onclick=async()=>{
-    if(!confirm('Apagar este ticket e a conversa toda?'))return;
-    try{await tkApi('/tickets/'+id,{method:'DELETE'});tkLista(true)}
-    catch(e){tkErr(e.message)}
-  };
-  tkPull()
-}
-  async function tkPull(){
-  const id=TKid;
-  if(!id)return;
-  try{
-    const t=await tkApi('/tickets/'+id);
-    if(id!==TKid)return;
+  $('#tke').onclick=async()=>{try{await tkApi('/tickets/'+id+'/estado',{method:'POST',body:JSON.stringify({estado:$('#tke').dataset.e==='aberto'?'fechado':'aberto'})});tkN=-1;tkPull()}catch(e){tkErr(e.message)}};
+  $('#tkd').onclick=async()=>{if(!confirm('Apagar este ticket e a conversa toda?'))return;try{await tkApi('/tickets/'+id,{method:'DELETE'});tkLista(true)}catch(e){tkErr(e.message)}};
+  tkPull()}
+async function tkPull(){
+  const id=TKid;if(!id)return;
+  try{const t=await tkApi('/tickets/'+id);if(id!==TKid)return;
     $('#tkh').textContent=t.assunto+(t.nome?' · '+t.nome:'');
-    const be=$('#tke');
-    be.textContent=t.estado==='aberto'?'Fechar ticket':'Reabrir';
-    be.dataset.e=t.estado;
+    const be=$('#tke');be.textContent=t.estado==='aberto'?'Fechar ticket':'Reabrir';be.dataset.e=t.estado;
     const mb=$('#tkm');
     if(t.mensagens.length!==tkN){
-      const fim=tkN<0||mb.scrollTop+mb.clientHeight>=mb.scrollHeight-40;
-      tkN=t.mensagens.length;
-      mb.innerHTML='';
-      t.mensagens.forEach(m=>{
-        const d=document.createElement('div');
-        d.className='mb '+(m.de==='admin'?'a':'u');
-        d.textContent=m.texto;
-        const s=document.createElement('small');
-        s.textContent=(m.de==='admin'?'Tu':'Visitante')+' · '+hhmm(m.t);
-        d.append(s);
-        mb.append(d)
-      });
-      if(fim)mb.scrollTop=mb.scrollHeight
-    }
-    tkErr('')
-  }catch(e){tkErr(e.message)}
-}
-
+      const fim=tkN<0||mb.scrollTop+mb.clientHeight>=mb.scrollHeight-40;tkN=t.mensagens.length;mb.innerHTML='';
+      t.mensagens.forEach(m=>{const d=document.createElement('div');d.className='mb '+(m.de==='admin'?'a':'u');d.textContent=m.texto;
+        const s=document.createElement('small');s.textContent=(m.de==='admin'?'Tu':'Visitante')+' · '+hhmm(m.t);d.append(s);mb.append(d)});
+      if(fim)mb.scrollTop=mb.scrollHeight}
+    tkErr('')}catch(e){tkErr(e.message)}}
 async function tkEnvia(){
-  const i=$('#tki'),texto=i.value.trim();
-  if(!texto||!TKid)return;
-  i.disabled=true;
-  tkErr('');
-  try{
-    await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});
-    i.value='';
-    tkN=-1;
-    await tkPull()
-  }catch(e){tkErr(e.message)}
-  i.disabled=false;
-  i.focus()
-}
-
-function draw(){
-  initTk();
-  app.innerHTML=
-  '<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+
-  '<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+
-  g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+
-  '<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+
-  '<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
-  g.pastas.map((p,i)=>
-    '<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
-    '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
-    p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>'
-  ).join('')+
+  const i=$('#tki'),texto=i.value.trim();if(!texto||!TKid)return;i.disabled=true;tkErr('');
+  try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});i.value='';tkN=-1;await tkPull()}catch(e){tkErr(e.message)}
+  i.disabled=false;i.focus()}
+function draw(){initTk();app.innerHTML='<div class="box"><h2>Estatísticas</h2><div class="row"><span id="st">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+  g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
+  '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
+  p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc(it.src.split('/').pop())+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
-
-  $('#nb').onclick=async()=>{
-    const n=$('#nn').value.trim();
-    if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');
-    g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});
-    NT=[];
-    draw();
-    await saveG()
-  };
-
-  $('#sr').onclick=carregaStats;
-  pintaStats();
-  if(!ST.tentou){ST.tentou=true;carregaStats()}
-
+  $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});NT=[];draw();await saveG()};
+  $('#sr').onclick=carregaStats;pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
   const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>saveG().catch(e=>say('Erro: '+e.message)),700)};
-
-  $('#tb').onclick=async()=>{
-    const t=$('#tn').value.trim().replace(/\s+/g,' ').slice(0,30);
-    if(!t)return;
-    if(g.tags_disponiveis.some(x=>x.toLowerCase()===t.toLowerCase()))return say('Essa tag já existe.');
-    g.tags_disponiveis.push(t);
-    draw();
-    await saveG()
-  };
-
+  $('#tb').onclick=async()=>{const t=$('#tn').value.trim().replace(/\s+/g,' ').slice(0,30);if(!t)return;if(g.tags_disponiveis.some(x=>x.toLowerCase()===t.toLowerCase()))return say('Essa tag já existe.');g.tags_disponiveis.push(t);draw();await saveG()};
   $('#tn').onkeydown=e=>{if(e.key==='Enter')$('#tb').click()};
-
-  app.querySelectorAll('[data-rt]').forEach(b=>b.onclick=async()=>{
-    const t=g.tags_disponiveis[b.dataset.rt];
-    if(!confirm('Apagar a tag "'+t+'"? Sai também de todas as pastas.'))return;
-    g.tags_disponiveis=g.tags_disponiveis.filter(x=>x!==t);
-    g.pastas.forEach(p=>{p.tags=(p.tags||[]).filter(x=>x!==t)});
-    NT=NT.filter(x=>x!==t);
-    draw();
-    await saveG()
-  });
-
-  app.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{
-    const t=g.tags_disponiveis[b.dataset.nt];
-    NT=NT.includes(t)?NT.filter(x=>x!==t):[...NT,t];
-    b.classList.toggle('on')
-  });
-
-  app.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{
-    const[i,k]=b.dataset.tg.split(',').map(Number),p=g.pastas[i],t=g.tags_disponiveis[k],s=new Set(p.tags||[]);
-    s.has(t)?s.delete(t):s.add(t);
-    p.tags=g.tags_disponiveis.filter(x=>s.has(x));
-    b.classList.toggle('on');
-    later()
-  });
-
-  app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{
-    g.pastas[e.dataset.a].anuncios=+e.value;
-    await saveG()
-  });
-
-  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{
-    const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;
-    if(f.length)enviar(+b.dataset.u,[...f])
-  });
-
-  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{
-    const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];
-    if(!confirm('Apagar este ficheiro?'))return;
-    g.pastas[i].itens.splice(k,1);
-    draw();
-    await saveG();
-    await delFile(it.src);
-    if(it.capa)await delFile(it.capa)
-  });
-
-  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
-    const p=g.pastas[b.dataset.d];
-    if(!confirm('Apagar a pasta "'+p.nome+'" e tudo lá dentro?'))return;
-    g.pastas.splice(b.dataset.d,1);
-    draw();
-    await saveG();
-    say('A apagar ficheiros…');
-    for(const it of p.itens){await delFile(it.src);if(it.capa)await delFile(it.capa)}
-    say('')
-  });
-
-  $('#out').onclick=()=>{sessionStorage.clear();localStorage.removeItem('adm_cfg');location.reload()}
-}
-
-function setup(){
-  app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><label class="mut" style="display:block;margin:.6rem 0"><input type="checkbox" id="vt" checked> Guardar o acesso cifrado com o teu código, para entrar só com o código em qualquer aparelho</label><button id="go">Ligar</button></div>';
-
-  $('#go').onclick=async()=>{
-    cfg={repo:$('#rp').value.trim(),branch:$('#br').value.trim()||'main',token:$('#tk').value.trim()};
-    let ve='';
-    try{
-      say('A ligar…');
-      await loadG();
-      localStorage.setItem('adm_cfg',JSON.stringify(cfg));
-      if($('#vt').checked&&PW){
-        try{say('A guardar o acesso cifrado…');await saveVault()}
-        catch(e){ve='Ligado, mas não consegui guardar o acesso cifrado: '+e.message}
-      }
-      say(ve);
-      draw()
-    }catch(e){say('Erro: '+e.message)}
-  }
-}
-
-async function start(){
-  if(!cfg)return setup();
-  try{say('A carregar…');await loadG();say('');draw()}
-  catch(e){say('Erro: '+e.message);setup()}
-}
-
-function login(){
-  app.innerHTML='<div class="box"><h2>Entrar</h2><div class="row"><input id="pw" type="password" placeholder="Código"><button id="ok">Entrar</button></div></div>';
-
-  const go=async()=>{
-    const pw=$('#pw').value;
-    if(await sha256(pw)!==HASH)return say('Código errado.');
-    PW=pw;
-    sessionStorage.setItem('adm_ok','1');
-
-    if(!cfg){
-      try{
-        say('A abrir…');
-        const r=await fetch('admin-cfg.txt',{cache:'no-store'});
-        if(r.ok){cfg=await unseal(await r.text(),pw);sessionStorage.setItem('adm_s',JSON.stringify(cfg))}
-      }catch(_){cfg=null}
-      say('')
-    }
-    start()
-  };
-
-  $('#ok').onclick=go;
-  $('#pw').onkeydown=e=>{if(e.key==='Enter')go()}
-}
-
+  app.querySelectorAll('[data-rt]').forEach(b=>b.onclick=async()=>{const t=g.tags_disponiveis[b.dataset.rt];if(!confirm('Apagar a tag "'+t+'"? Sai também de todas as pastas.'))return;g.tags_disponiveis=g.tags_disponiveis.filter(x=>x!==t);g.pastas.forEach(p=>{p.tags=(p.tags||[]).filter(x=>x!==t)});NT=NT.filter(x=>x!==t);draw();await saveG()});
+  app.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{const t=g.tags_disponiveis[b.dataset.nt];NT=NT.includes(t)?NT.filter(x=>x!==t):[...NT,t];b.classList.toggle('on')});
+  app.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{const[i,k]=b.dataset.tg.split(',').map(Number),p=g.pastas[i],t=g.tags_disponiveis[k],s=new Set(p.tags||[]);s.has(t)?s.delete(t):s.add(t);p.tags=g.tags_disponiveis.filter(x=>s.has(x));b.classList.toggle('on');later()});
+  app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{g.pastas[e.dataset.a].anuncios=+e.value;await saveG()});
+  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f])});
+  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];if(!confirm('Apagar este ficheiro?'))return;
+    g.pastas[i].itens.splice(k,1);draw();await saveG();await delFile(it.src);if(it.capa)await delFile(it.capa)});
+  app.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const p=g.pastas[b.dataset.d];if(!confirm('Apagar a pasta "'+p.nome+'" e tudo lá dentro?'))return;
+    g.pastas.splice(b.dataset.d,1);draw();await saveG();say('A apagar ficheiros…');for(const it of p.itens){await delFile(it.src);if(it.capa)await delFile(it.capa)}say('')});
+  $('#out').onclick=()=>{sessionStorage.clear();localStorage.removeItem('adm_cfg');location.reload()}}
+function setup(){app.innerHTML='<div class="box"><h2>Ligar ao GitHub</h2><p class="mut">Cria um token em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com <b>Contents: Read and write</b>.</p><div class="row"><input id="rp" placeholder="utilizador/repositório" style="flex:1"></div><div class="row"><input id="br" placeholder="branch" value="main" style="width:7rem"><input id="tk" type="password" placeholder="Token" style="flex:1"></div><label class="mut" style="display:block;margin:.6rem 0"><input type="checkbox" id="vt" checked> Guardar o acesso cifrado com o teu código, para entrar só com o código em qualquer aparelho</label><button id="go">Ligar</button></div>';
+  $('#go').onclick=async()=>{cfg={repo:$('#rp').value.trim(),branch:$('#br').value.trim()||'main',token:$('#tk').value.trim()};
+    let ve='';try{say('A ligar…');await loadG();localStorage.setItem('adm_cfg',JSON.stringify(cfg));
+      if($('#vt').checked&&PW){try{say('A guardar o acesso cifrado…');await saveVault()}catch(e){ve='Ligado, mas não consegui guardar o acesso cifrado: '+e.message}}
+      say(ve);draw()}catch(e){say('Erro: '+e.message)}}}
+async function start(){if(!cfg)return setup();try{say('A carregar…');await loadG();say('');draw()}catch(e){say('Erro: '+e.message);setup()}}
+function login(){app.innerHTML='<div class="box"><h2>Entrar</h2><div class="row"><input id="pw" type="password" placeholder="Código"><button id="ok">Entrar</button></div></div>';
+  const go=async()=>{const pw=$('#pw').value;if(await sha256(pw)!==HASH)return say('Código errado.');
+    PW=pw;sessionStorage.setItem('adm_ok','1');
+    if(!cfg){try{say('A abrir…');const r=await fetch('admin-cfg.txt',{cache:'no-store'});if(r.ok){cfg=await unseal(await r.text(),pw);sessionStorage.setItem('adm_s',JSON.stringify(cfg))}}catch(_){cfg=null}say('')}
+    start()};$('#ok').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()}}
 sessionStorage.getItem('adm_ok')&&cfg?start():login();
-</script>
-</body>
-</html>
+</script></body></html>
