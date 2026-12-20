@@ -6,15 +6,18 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-let FFMPEG = 'ffmpeg';
-try { FFMPEG = require('ffmpeg-static') || FFMPEG; } catch (_) {}
+let FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
+if (!process.env.FFMPEG_PATH) { try { FFMPEG = require('ffmpeg-static') || FFMPEG; } catch (_) {} }
 
 const TEXTO = 'vzdL0rd';
 const ETIQUETA = 'vzdL0rd-wm1';            // fica nos metadados; serve para não marcar duas vezes
 const FONTE = path.join(__dirname, 'fontes', 'DejaVuSans-Bold.ttf');
 const EXTS = new Set(['mp4', 'mov', 'webm', 'mkv', 'm4v']);
-const LADO_MAX = 1280;                      // lado maior do vídeo final (mais leve e mais rápido)
-const TEMPO_MAX = 4 * 60 * 1000;            // desiste ao fim de 4 minutos
+// Ajustáveis pelas variáveis do Render, sem mexer no código:
+const LADO_MAX = +process.env.WM_LADO_MAX || 1280;                 // lado maior do vídeo final (mais pequeno = muito mais rápido; ex.: 854)
+const PRESET = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(process.env.WM_PRESET) ? process.env.WM_PRESET : 'veryfast';
+const PARADO_MAX = +process.env.WM_STALL_MS || 3 * 60 * 1000;      // desiste se o ffmpeg ficar tanto tempo SEM avançar
+const TEMPO_MAX = +process.env.WM_MAX_MS || 45 * 60 * 1000;        // e, de qualquer forma, ao fim deste tempo total
 
 const esc = p => p.replace(/\\/g, '/').replace(/:/g, '\\:');
 
@@ -50,23 +53,35 @@ function duracao(ficheiro) {
   });
 }
 
-// onp(fração 0..1) é chamado enquanto o ffmpeg trabalha; dur = duração do vídeo em segundos (ou null)
+// onp(fração 0..1) é chamado enquanto o ffmpeg trabalha; dur = duração do vídeo em segundos (ou null).
+// Um vídeo lento mas a avançar acaba sempre; só se desiste se o ffmpeg ficar PARADO (ou passar o tempo total máximo).
 function correr(args, onp, dur) {
   return new Promise((ok, no) => {
     const p = spawn(FFMPEG, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let err = '', resto = '';
+    let err = '', resto = '', maxUs = 0, fim = false;
+    const inicio = Date.now();
+    let ultimoAvanco = inicio;
     p.stderr.on('data', d => { err = (err + d).slice(-2000); });
     p.stdout.on('data', d => {
       resto += d;
       const linhas = resto.split('\n'); resto = linhas.pop();
       for (const l of linhas) {
         const m = /^out_time_(?:us|ms)=(\d+)/.exec(l);   // (o "ms" do ffmpeg está, na verdade, em microssegundos)
-        if (m && onp && dur) onp(Math.max(0, Math.min(0.99, (+m[1] / 1e6) / dur)));
+        if (!m) continue;
+        const us = +m[1];
+        if (us > maxUs) { maxUs = us; ultimoAvanco = Date.now(); }   // só conta se o vídeo AVANÇOU
+        if (onp && dur) onp(Math.max(0, Math.min(0.99, (us / 1e6) / dur)));
       }
     });
-    const t = setTimeout(() => { p.kill('SIGKILL'); no(new Error('O ffmpeg demorou demasiado')); }, TEMPO_MAX);
-    p.on('error', e => { clearTimeout(t); no(new Error('Não consegui correr o ffmpeg: ' + e.message)); });
-    p.on('close', c => { clearTimeout(t); c === 0 ? ok() : no(new Error('ffmpeg falhou: ' + err.trim().split('\n').slice(-3).join(' | '))); });
+    const acabar = (f, v) => { if (fim) return; fim = true; clearInterval(vig); f(v); };
+    const matar = msg => { p.kill('SIGKILL'); acabar(no, new Error(msg)); };
+    const vig = setInterval(() => {
+      const a = Date.now();
+      if (a - ultimoAvanco > PARADO_MAX) matar('O ffmpeg ficou parado há ' + Math.round((a - ultimoAvanco) / 1000) + ' s (' + Math.round(maxUs / 1e6) + ' s do vídeo feitos)');
+      else if (a - inicio > TEMPO_MAX) matar('O ffmpeg demorou mais de ' + Math.round(TEMPO_MAX / 60000) + ' minutos');
+    }, Math.max(200, Math.min(5000, Math.floor(PARADO_MAX / 4))));
+    p.on('error', e => acabar(no, new Error('Não consegui correr o ffmpeg: ' + e.message)));
+    p.on('close', c => c === 0 ? acabar(ok) : acabar(no, new Error('ffmpeg falhou: ' + err.trim().split('\n').slice(-3).join(' | '))));
   });
 }
 
@@ -82,7 +97,7 @@ async function marcar(buf, ext, onp) {
     const dur = onp ? await duracao(ent) : null;
     await correr(['-y', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-i', ent,
       '-map', '0:v:0', '-map', '0:a:0?', '-vf', filtro(),
-      '-c:v', 'libx264', '-crf', '26', '-preset', 'veryfast',
+      '-c:v', 'libx264', '-crf', '26', '-preset', PRESET,
       '-c:a', 'aac', '-b:a', '128k',
       '-metadata', 'comment=' + ETIQUETA, '-movflags', '+faststart', '-f', 'mp4', sai], onp, dur);
     return { buf: await fs.readFile(sai), jaTinha: false };

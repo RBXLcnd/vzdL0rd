@@ -276,6 +276,13 @@ app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {
   try { if (!fila) return res.status(503).json({ erro: SEM_GH }); await filaStore.repetirErros(); fila.cutucar(); res.json({ ok: true }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
+// No plano grátis o Render adormece o servidor 15 min depois da última visita, o que cortaria um vídeo a meio.
+// Enquanto houver vídeos na fila, o servidor "visita-se" a si próprio de 4 em 4 minutos para ficar acordado.
+if (fila && process.env.RENDER_EXTERNAL_URL) {
+  setInterval(async () => {
+    try { const r = await filaStore.resumo(); if (r.pendentes + r.aProcessar > 0) await fetch(process.env.RENDER_EXTERNAL_URL + '/health'); } catch (_) {}
+  }, 4 * 60 * 1000).unref();
+}
 // O Render desliga o servidor a cada alteração no GitHub: devolve o vídeo em curso à fila para o próximo arranque o retomar
 process.on('SIGTERM', async () => { try { if (fila) await fila.parar(); } finally { process.exit(0); } });
 

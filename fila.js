@@ -71,7 +71,7 @@ function criarFila({ store, gh, marcar, base = 'site/', log = console.log, inter
       const job = await store.reivindicar();
       if (!job) return false;
       atual = job;
-      prog = { id: String(job._id), tipo: job.tipo, pasta: job.pasta || '', src: job.src, etapa: 'A preparar', frac: 0, desde: Date.now(), tentativa: job.tentativas };
+      prog = { id: String(job._id), tipo: job.tipo, pasta: job.pasta || '', src: job.src, etapa: 'A preparar', frac: 0, desde: Date.now(), tentativa: job.tentativas, max: MAX_TENT, anterior: String(job.erro || '').slice(0, 200) };
       try {
         const nota = await (job.tipo === 'novo' ? novo : atualizar)(job, await gh.head());
         await store.concluir(job._id, nota || '');
