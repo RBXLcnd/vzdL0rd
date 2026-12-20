@@ -12,6 +12,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+try { app.use(require('compression')()); } catch (_) {} // respostas comprimidas (html, json)
 // Limite simples por IP nos contadores: 60 pedidos por minuto (só em /api)
 const lim = new Map();
 app.use('/api', (req, res, next) => {
@@ -280,7 +281,43 @@ app.get('/api/video', async (req, res) => {
 app.use('/api', (err, _req, res, _next) => res.status(err.status || 400).json({ erro: 'Pedido inválido' }));
 
 // O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
-app.use(express.static(path.join(__dirname, 'site'), { extensions: ['html'] }));
+// ---------- Velocidade: miniaturas e cache ----------
+// /thumb?src=media/pasta/id.jpg&w=480 devolve a foto reduzida em WebP (guardada em cache).
+// Se o "sharp" não estiver instalado ou algo falhar, devolve a foto original.
+let sharp = null; try { sharp = require('sharp'); } catch (_) {}
+const fsSync = require('fs'), os = require('os');
+const SITE = path.join(__dirname, 'site');
+const THUMBS = path.join(os.tmpdir(), 'thumbs-galeria');
+try { fsSync.mkdirSync(THUMBS, { recursive: true }); } catch (_) {}
+const SRC_OK = /^media\/[a-z0-9-]{1,60}\/[a-z0-9]{1,40}(-capa)?\.jpg$/;
+const LARGURAS = [320, 480, 800, 1200];
+const emCurso = new Map();
+app.get('/thumb', async (req, res) => {
+  const src = String(req.query.src || ''), w = Number(req.query.w);
+  if (!SRC_OK.test(src) || !LARGURAS.includes(w)) return res.status(400).end();
+  const orig = path.join(SITE, src);
+  const original = () => res.sendFile(orig, { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } }, e => { if (e && !res.headersSent) res.status(404).end(); });
+  if (!sharp || !fsSync.existsSync(orig)) return original();
+  const dest = path.join(THUMBS, crypto.createHash('sha1').update(src + '|' + w).digest('hex') + '.webp');
+  try {
+    if (!fsSync.existsSync(dest)) {
+      let p = emCurso.get(dest);
+      if (!p) {
+        const tmp = dest.replace(/\.webp$/, '.tmp.webp');
+        p = sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 76 }).toFile(tmp)
+          .then(() => fsSync.renameSync(tmp, dest)).finally(() => emCurso.delete(dest));
+        emCurso.set(dest, p);
+      }
+      await p;
+    }
+    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' } }, e => { if (e && !res.headersSent) original(); });
+  } catch (e) { console.error('thumb:', e.message); original(); }
+});
+
+// Fotos e vídeos têm nomes únicos: o browser pode guardá-los para sempre. O resto revalida (rápido, só 304).
+app.use(express.static(SITE, { extensions: ['html'], setHeaders: (res, f) => {
+  res.setHeader('Cache-Control', /[\\/]media[\\/]/.test(f) ? 'public, max-age=31536000, immutable' : 'no-cache');
+} }));
 app.use((_req, res) => res.status(404).send('Not Found'));
 
 app.listen(PORT, () => console.log('A ouvir na porta', PORT));
