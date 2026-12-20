@@ -111,7 +111,14 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/mellace/mxw3wcjo1.dat",
+          "capa": "media/mellace/mxw3wcjo1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
