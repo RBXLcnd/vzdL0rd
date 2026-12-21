@@ -161,7 +161,14 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/gemeos/mxxf5xbz3.dat",
+          "capa": "media/gemeos/mxxf5xbz3-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
