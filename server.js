@@ -490,7 +490,7 @@ async function processarVideoR2(job, github, contexto = {}) {
       for (const item of p.itens || []) {
         if (item.r2 === chaveOriginal) {
           item.r2 = chaveMarcada;
-          item.mime = 'video/mp4';
+          item.mime = extFinal === 'webm' ? 'video/webm' : 'video/mp4';
           item.tamanho = infoSaida.size;
           encontrado = true;
         }
