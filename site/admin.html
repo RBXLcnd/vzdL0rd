@@ -166,11 +166,28 @@ async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.
     if(FQ.feitos!==null&&r.feitos>FQ.feitos)say('Há vídeos concluídos. Recarrega a página (F5) para os veres aqui.');
     FQ.feitos=r.feitos}catch(x){FQ.ativa=false;e.textContent='Fila: '+x.message}}
 function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:10000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
-  $('#fqa').onclick=async()=>{const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src).map(i=>i.src));
-    if(!v.length)return say('Não há vídeos publicados.');
-    if(!confirm('Pôr a marca de água nos '+v.length+' vídeo(s) já publicados?\n\nOs que já têm a marca (feita pelo servidor ou pelo marca.py novo) são saltados. Se algum foi marcado com o marca.py antigo, ficará com a marca duas vezes.\n\nO servidor trata de um de cada vez, em segundo plano.'))return;
-    try{let n=0;for(let k=0;k<v.length;k+=30){const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30).map(src=>({tipo:'atualizar',src}))})});n+=r.novos}
-      say(n+' vídeo(s) na fila. Podes sair do site; o servidor continua.');filaPull()}catch(e){say('Erro: '+e.message)}};
+  $('#fqa').onclick=async()=>{
+    const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src).map(i=>i.src));
+    const r2=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.r2).map(i=>({key:i.r2,pasta:p.nome})));
+    const total=v.length+r2.length;
+    if(!total)return say('Não há vídeos publicados.');
+    if(!confirm('Pôr a marca de água nos '+total+' vídeo(s) já publicados?\\n\\n'+v.length+' vídeo(s) no GitHub e '+r2.length+' vídeo(s) no Cloudflare R2.\\n\\nOs que já têm marca de água são detetados pelo servidor. O servidor trata de um de cada vez, em segundo plano.'))return;
+    try{
+      let n=0,nR2=0,erros=0;
+      for(let k=0;k<v.length;k+=30){
+        const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30).map(src=>({tipo:'atualizar',src}))})});
+        n+=r.novos||0;
+      }
+      for(const item of r2){
+        try{
+          await tkApi('/r2-fila',{method:'POST',body:JSON.stringify(item)});
+          nR2++;
+        }catch(e){erros++}
+      }
+      say(n+' vídeo(s) GitHub e '+nR2+' vídeo(s) R2 enviados para a fila.'+(erros?' '+erros+' vídeo(s) R2 não foram adicionados.':'')+' Podes sair do site; o servidor continua.');
+      filaPull();
+    }catch(e){say('Erro: '+e.message)}
+  };
   $('#fqr').onclick=async()=>{try{await tkApi('/fila/repetir',{method:'POST',body:'{}'});filaPull()}catch(e){say('Erro: '+e.message)}}}
 /* ---- Tickets (chat com os visitantes) ---- */
 let TKid=null,tkInit=false,tkN=-1,tkTok=0;
