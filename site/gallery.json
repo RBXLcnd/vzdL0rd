@@ -173,6 +173,12 @@
           "src": "media/gemeos/mxxf5tqt2.dat",
           "capa": "media/gemeos/mxxf5tqt2-capa.jpg",
           "mime": "video/mp4"
+        },
+        {
+          "tipo": "video",
+          "src": "media/gemeos/mxxf5qtw1.dat",
+          "capa": "media/gemeos/mxxf5qtw1-capa.jpg",
+          "mime": "video/mp4"
         }
       ]
     }
