@@ -296,6 +296,25 @@ app.post('/api/admin/tickets/:id/estado', soAdmin, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
+// ----- Pass VIP (códigos com validade; o pagamento é tratado fora do site) -----
+const Vip = mongoose.model('Vip', new mongoose.Schema({ _id: String, ate: Date }, { versionKey: false })); // _id = SHA-256 do código
+app.post('/api/admin/vip', soAdmin, async (req, res) => {
+  try {
+    const dias = Number(req.body && req.body.dias);
+    if (!Number.isInteger(dias) || dias < 1 || dias > 365) return res.status(400).json({ erro: 'Dias: 1 a 365' });
+    const codigo = 'VIP-' + crypto.randomBytes(6).toString('hex').toUpperCase(), ate = new Date(Date.now() + dias * 864e5);
+    await Vip.create({ _id: sha(codigo), ate });
+    res.json({ codigo, ate });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/vip', async (req, res) => {
+  try {
+    const v = await Vip.findById(sha(limpa(req.body && req.body.codigo, 40).toUpperCase())).lean();
+    if (!v || v.ate.getTime() <= Date.now()) return res.status(404).json({ erro: 'Código inválido ou expirado' });
+    res.json({ ate: v.ate.getTime() });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
 // ----- Fila de vídeos (marca de água em segundo plano) -----
 // O painel põe o original no GitHub (pasta pendentes/) e regista aqui o trabalho. O servidor vai buscá-lo,
 // marca-o e publica-o, mesmo com o painel fechado. Também serve para marcar vídeos já publicados.
