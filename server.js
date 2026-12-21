@@ -422,7 +422,7 @@ async function processarVideoR2(job, github, contexto = {}) {
     if (contexto.etapa) contexto.etapa(texto, frac);
   };
 
-  const chaveMarcada = path.posix.dirname(chaveOriginal) + '/' +
+  const   let chaveMarcada = null; = path.posix.dirname(chaveOriginal) + '/' +
     path.posix.basename(chaveOriginal, path.posix.extname(chaveOriginal)) +
     'wm.mp4';
 
@@ -452,23 +452,30 @@ async function processarVideoR2(job, github, contexto = {}) {
     );
 
     etapa('A marcar', 0.08);
-    await marcarFicheiro(
+        const resultadoMarca = await marcarFicheiro(
       entrada,
       ext,
       saida,
       p => contexto.aoMarcar && contexto.aoMarcar(p)
     );
 
-    const infoSaida = await fs.stat(saida);
-    if (!infoSaida.size) throw new Error('O FFmpeg não gerou um vídeo válido');
+    const ficheiroFinal = resultadoMarca.jaTinha ? entrada : saida;
+    const extFinal = resultadoMarca.jaTinha ? ext : 'mp4';
+
+    chaveMarcada = path.posix.dirname(chaveOriginal) + '/' +
+      path.posix.basename(chaveOriginal, path.posix.extname(chaveOriginal)) +
+      'wm.' + extFinal;
+
+    const infoSaida = await fs.stat(ficheiroFinal);
+    if (!infoSaida.size) throw new Error('O vídeo final está vazio');
 
     etapa('A enviar o vídeo marcado para o R2', 0.91);
     await R.s3.send(new PutObjectCommand({
       Bucket: R.bucket,
       Key: chaveMarcada,
-      Body: require('fs').createReadStream(saida),
+      Body: require('fs').createReadStream(ficheiroFinal),
       ContentLength: infoSaida.size,
-      ContentType: 'video/mp4'
+      ContentType: extFinal === 'webm' ? 'video/webm' : 'video/mp4'
     }));
 
     etapa('A atualizar a galeria', 0.96);
