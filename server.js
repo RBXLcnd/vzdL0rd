@@ -422,7 +422,7 @@ async function processarVideoR2(job, github, contexto = {}) {
     if (contexto.etapa) contexto.etapa(texto, frac);
   };
 
-  const   let chaveMarcada = null; = path.posix.dirname(chaveOriginal) + '/' +
+  let chaveMarcada = null; = path.posix.dirname(chaveOriginal) + '/' +
     path.posix.basename(chaveOriginal, path.posix.extname(chaveOriginal)) +
     'wm.mp4';
 
