@@ -322,11 +322,20 @@ app.post('/api/vip', async (req, res) => {
 const { criarGithub } = require('./github');
 const { criarFila } = require('./fila');
 const criarStoreMongo = require('./fila-mongo');
-const { marcar, EXTS } = require('./marcar-video');
+const { marcar, marcarFicheiro, EXTS } = require('./marcar-video');
 const { GITHUB_TOKEN, GITHUB_REPO, GITHUB_BRANCH = 'main' } = process.env;
 const filaStore = criarStoreMongo(mongoose);
-const fila = (GITHUB_TOKEN && GITHUB_REPO)
-  ? criarFila({ store: filaStore, gh: criarGithub({ repo: GITHUB_REPO, token: GITHUB_TOKEN, branch: GITHUB_BRANCH }), marcar, base: 'site/' })
+const gh = (GITHUB_TOKEN && GITHUB_REPO)
+  ? criarGithub({ repo: GITHUB_REPO, token: GITHUB_TOKEN, branch: GITHUB_BRANCH })
+  : null;
+const fila = gh
+  ? criarFila({
+      store: filaStore,
+      gh,
+      marcar,
+      r2Processar: (job, contexto) => processarVideoR2(job, gh, contexto),
+      base: 'site/'
+    })
   : null;
 const SEM_GH = 'Falta configurar GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render.';
 const caminhoOk = (s, pref) => typeof s === 'string' && s.length < 300 && s.startsWith(pref) && /^[\w\-./]+$/.test(s) && !s.includes('..') && !s.includes('//');
@@ -350,6 +359,7 @@ app.post('/api/admin/fila', soAdmin, async (req, res) => {
     res.json({ ok: true, novos, repetidos: lista.length - novos });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
+
 app.get('/api/admin/fila', soAdmin, async (_req, res) => {
   try { res.json({ configurada: !!fila, ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
@@ -393,6 +403,126 @@ const MAX_VIDEO = 1.6 * 1024 ** 3; // 1,5 GB com folga (um único envio no R2 ag
 const CHAVE_OK = /^videos\/[a-z0-9-]{1,60}\/[a-z0-9]{6,40}\.[a-z0-9]{2,5}$/;
 const semR2 = res => res.status(503).json({ erro: 'O armazenamento R2 ainda não está configurado no Render' });
 
+// Processa vídeos grandes sem os carregar inteiros na memória do Render.
+// O original só é apagado depois de a galeria apontar para o vídeo marcado.
+async function processarVideoR2(job, github, contexto = {}) {
+  const R = getR2();
+  if (!R) throw new Error('O armazenamento R2 não está configurado no Render');
+
+  const chaveOriginal = String(job.src || '');
+  if (!CHAVE_OK.test(chaveOriginal)) throw new Error('Chave R2 inválida na fila');
+
+  const ext = path.posix.extname(chaveOriginal).slice(1).toLowerCase();
+  if (!EXTS.has(ext)) throw new Error('Formato de vídeo não suportado: ' + ext);
+
+  const pastaTmp = await fs.mkdtemp(path.join(require('os').tmpdir(), 'vzd-r2-'));
+  const entrada = path.join(pastaTmp, 'original.' + ext);
+  const saida = path.join(pastaTmp, 'marcado.mp4');
+  const etapa = (texto, frac) => {
+    if (contexto.etapa) contexto.etapa(texto, frac);
+  };
+
+  const chaveMarcada = path.posix.dirname(chaveOriginal) + '/' +
+    path.posix.basename(chaveOriginal, path.posix.extname(chaveOriginal)) +
+    'wm.mp4';
+
+  try {
+    const { HeadObjectCommand, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } =
+      require('@aws-sdk/client-s3');
+
+    etapa('A verificar o vídeo no R2', 0.02);
+    const originalInfo = await R.s3.send(new HeadObjectCommand({
+      Bucket: R.bucket,
+      Key: chaveOriginal
+    }));
+
+    if (!originalInfo.ContentLength || originalInfo.ContentLength > MAX_VIDEO) {
+      throw new Error('O vídeo original excede o limite de 1,5 GB ou está vazio');
+    }
+
+    etapa('A descarregar do R2', 0.05);
+    const objeto = await R.s3.send(new GetObjectCommand({
+      Bucket: R.bucket,
+      Key: chaveOriginal
+    }));
+
+    await require('stream/promises').pipeline(
+      objeto.Body,
+      require('fs').createWriteStream(entrada)
+    );
+
+    etapa('A marcar', 0.08);
+    await marcarFicheiro(
+      entrada,
+      ext,
+      saida,
+      p => contexto.aoMarcar && contexto.aoMarcar(p)
+    );
+
+    const infoSaida = await fs.stat(saida);
+    if (!infoSaida.size) throw new Error('O FFmpeg não gerou um vídeo válido');
+
+    etapa('A enviar o vídeo marcado para o R2', 0.91);
+    await R.s3.send(new PutObjectCommand({
+      Bucket: R.bucket,
+      Key: chaveMarcada,
+      Body: require('fs').createReadStream(saida),
+      ContentLength: infoSaida.size,
+      ContentType: 'video/mp4'
+    }));
+
+    etapa('A atualizar a galeria', 0.96);
+    const h = await github.head();
+    const dados = await github.raw('site/gallery.json', h.commit);
+    if (!dados) throw new Error('Não foi possível encontrar site/gallery.json no GitHub');
+
+    const galeria = JSON.parse(dados.toString('utf8'));
+    let encontrado = false;
+
+    for (const p of galeria.pastas || []) {
+      for (const item of p.itens || []) {
+        if (item.r2 === chaveOriginal) {
+          item.r2 = chaveMarcada;
+          item.mime = 'video/mp4';
+          item.tamanho = infoSaida.size;
+          encontrado = true;
+        }
+      }
+    }
+
+    if (encontrado) {
+      await github.commit({
+        parent: h,
+        upserts: [{
+          path: 'site/gallery.json',
+          buf: Buffer.from(JSON.stringify(galeria, null, 2), 'utf8')
+        }],
+        mensagem: 'Vídeo R2 marcado com marca de água'
+      });
+    } else {
+      // Recuperação segura se o commit da galeria já aconteceu antes de uma falha/repetição.
+      const hAtual = await github.head();
+      const dadosAtuais = await github.raw('site/gallery.json', hAtual.commit);
+      if (!dadosAtuais) throw new Error('Não foi possível confirmar a galeria atualizada');
+      const atual = JSON.parse(dadosAtuais.toString('utf8'));
+      const jaAtualizado = (atual.pastas || []).some(p =>
+        (p.itens || []).some(item => item.r2 === chaveMarcada)
+      );
+      if (!jaAtualizado) throw new Error('O vídeo original já não está associado a nenhum item da galeria');
+    }
+
+    // Só apagar o original depois de confirmar que a galeria já usa a versão marcada.
+    await R.s3.send(new DeleteObjectCommand({
+      Bucket: R.bucket,
+      Key: chaveOriginal
+    }));
+
+    return 'Vídeo R2 marcado e publicado';
+  } finally {
+    await fs.rm(pastaTmp, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 app.post('/api/admin/upload-url', soAdmin, async (req, res) => {
   try {
     const R = getR2(); if (!R) return semR2(res);
@@ -409,6 +539,47 @@ app.post('/api/admin/upload-url', soAdmin, async (req, res) => {
     const url = await getSignedUrl(R.s3, new PutObjectCommand({ Bucket: R.bucket, Key: key, ContentType: tipo }), { expiresIn: 7200 });
     res.json({ key, url, tipo });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Coloca na fila o vídeo que acabou de ser enviado diretamente para o R2.
+app.post('/api/admin/r2-fila', soAdmin, async (req, res) => {
+  try {
+    if (!fila) return res.status(503).json({ erro: SEM_GH });
+    const R = getR2();
+    if (!R) return semR2(res);
+
+    const key = String(req.body && req.body.key || '');
+    const pasta = String(req.body && req.body.pasta || '');
+    if (!CHAVE_OK.test(key) || !pasta || pasta.length > 200) {
+      return res.status(400).json({ erro: 'Dados do vídeo inválidos' });
+    }
+
+    const { HeadObjectCommand } = require('@aws-sdk/client-s3');
+    const info = await R.s3.send(new HeadObjectCommand({
+      Bucket: R.bucket,
+      Key: key
+    }));
+
+    if (!info.ContentLength || info.ContentLength > MAX_VIDEO) {
+      return res.status(400).json({ erro: 'Vídeo vazio ou superior a 1,5 GB' });
+    }
+
+    const ext = path.posix.extname(key).slice(1).toLowerCase();
+    if (!EXTS.has(ext)) return res.status(400).json({ erro: 'Formato de vídeo não suportado' });
+
+    const novo = await filaStore.adicionar({
+      tipo: 'r2',
+      src: key,
+      pasta,
+      ext
+    });
+
+    fila.cutucar();
+    res.json({ ok: true, novo });
+  } catch (e) {
+    console.error('Fila R2:', e);
+    res.status(500).json({ erro: 'Não foi possível adicionar o vídeo à fila' });
+  }
 });
 
 app.delete('/api/admin/video', soAdmin, async (req, res) => {
