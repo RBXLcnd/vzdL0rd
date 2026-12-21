@@ -144,6 +144,13 @@
           "src": "media/mellace/mxw3wcjo1.dat",
           "capa": "media/mellace/mxw3wcjo1-capa.jpg",
           "mime": "video/mp4"
+        },
+        {
+          "tipo": "video",
+          "r2": "videos/mellace/58cac95a33245d2b.mp4",
+          "capa": "media/mellace/mxxf7evx1-capa.jpg",
+          "mime": "video/mp4",
+          "tamanho": 446663798
         }
       ]
     },
