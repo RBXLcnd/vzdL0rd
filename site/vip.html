@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Criar código VIP</title>
+<body style="font:16px system-ui;max-width:24rem;margin:2rem auto;padding:0 1rem">
+<h1>Criar código VIP</h1>
+<p><input id="k" type="password" placeholder="Código de admin"></p>
+<p>Dias: <input id="d" type="number" min="1" max="365" value="30"></p>
+<button id="b">Criar</button><p id="o"></p>
+<script>
+b.onclick=async()=>{try{const r=await fetch('/api/admin/vip',{method:'POST',headers:{'Content-Type':'application/json','x-admin':k.value},body:JSON.stringify({dias:+d.value})}),j=await r.json();
+o.textContent=r.ok?j.codigo+' (válido até '+new Date(j.ate).toLocaleDateString('pt-PT')+')':j.erro}catch(_){o.textContent='Falhou'}};
+</script>
