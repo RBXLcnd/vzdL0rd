@@ -154,6 +154,10 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 #sp .spf textarea{flex:1;width:auto;margin:0;resize:none}
 .err{color:#e5484d;font-size:.85rem;margin:.3rem 0}
 
+.votos{display:flex;gap:.5rem;margin:0 0 1rem}
+.votos button{font:inherit;cursor:pointer;padding:.4rem 1rem;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+.votos button.on{background:var(--acc);color:var(--accfg);border-color:transparent}
+
 /* ---- animações ---- */
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes zin{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
@@ -330,10 +334,30 @@ function home(){
   m.insertAdjacentHTML('beforeend','<p class="empty" id="nada" style="display:none">Nenhuma pasta encontrada.</p>');
   m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Quer ganhar dinheiro com links?</strong><span>Crie os seus links, partilhe e comece a ganhar com o Linkvertise.</span></div><a href="https://linkvertise.com/?affiliate_id=3040044" target="_blank" rel="noopener sponsored">Comece agora</a><small>Link de afiliado</small></aside>');
   pintaDesb();aplicaBusca()}
+/* ---- likes e dislikes (só em pastas desbloqueadas) ---- */
+const VOT='gal_votos',VID='gal_vid';
+function votanteId(){let id='';try{id=localStorage.getItem(VID)||'';if(!id){id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(VID,id)}}catch(_){}return id}
+function barraVotos(p){
+  const u=(data.contador_url||'').replace(/\/$/,''),d=document.createElement('div');d.className='votos';
+  let n={likes:0,dislikes:0},meu=lerLS(VOT)[p.nome]||0,ocupado=false,votou=false;
+  const bs=[[1,'👍','likes','Gosto'],[-1,'👎','dislikes','Não gosto']].map(([v,ic,k,nome])=>{
+    const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',nome);
+    b.onclick=async()=>{
+      if(ocupado||!livre(p))return;const id=votanteId();if(!id)return;
+      ocupado=true;votou=true;const novo=meu===v?0:v;
+      try{const r=await fetch(u+'/api/voto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pasta:p.nome,id,v:novo})});
+        if(r.ok){n=await r.json();meu=novo;const g=lerLS(VOT);g[p.nome]=meu;gravaLS(VOT,g);pinta()}}catch(_){}
+      ocupado=false};
+    d.append(b);return{b,v,ic,k}});
+  const pinta=()=>bs.forEach(({b,v,ic,k})=>{b.textContent=ic+' '+n[k];b.classList.toggle('on',meu===v);b.setAttribute('aria-pressed',meu===v)});
+  pinta();
+  fetch(u+'/api/votos').then(r=>r.json()).then(r=>{if(!votou&&r.pastas&&r.pastas[p.nome]){n=r.pastas[p.nome];pinta()}}).catch(()=>{});
+  return d}
 function folder(p){
   cur=p;$('#back').hidden=false;m.innerHTML='';
   const c=$('#cnt');c.textContent=contagem(p);c.hidden=false;
-  if(!p.itens.length){m.innerHTML='<p class="empty">Esta pasta está vazia.</p>';return}
+  m.append(barraVotos(p));
+  if(!p.itens.length){m.insertAdjacentHTML('beforeend','<p class="empty">Esta pasta está vazia.</p>');return}
   const g=document.createElement('div');g.className='masonry';
   p.itens.forEach((i,n)=>{
     const b=document.createElement('button');b.className='tile';b.style.setProperty('--i',Math.min(n,14));b.append(media(i,'',n<8,480));
@@ -341,9 +365,15 @@ function folder(p){
     b.setAttribute('aria-label',isVid(i)?'Abrir vídeo':'Abrir foto');
     b.onclick=()=>open(n);g.append(b)});
   m.append(g)}
+let aberta='';
 function route(){
   const h=decodeURIComponent(location.hash.slice(1));
   const p=data.pastas.find(x=>x.nome===h);
+  if(p&&livre(p)&&aberta!==p.nome){ // pede o acesso temporário antes de mostrar a pasta
+    fetch((data.contador_url||'').replace(/\/$/,'')+'/api/abrir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pasta:p.nome})})
+      .catch(()=>{}).finally(()=>{aberta=p.nome;if(decodeURIComponent(location.hash.slice(1))===p.nome)route()});
+    return}
+  aberta='';
   closeLb();animar=true;
   if(p&&!livre(p)){history.replaceState(null,'',location.pathname);home();$('#t').textContent=data.titulo;m.insertAdjacentHTML('afterbegin','<p class="note">Esta pasta está bloqueada. Clique nela para desbloquear.</p>');return}
   p?folder(p):home();
