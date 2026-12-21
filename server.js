@@ -1,286 +1,526 @@
+// Servidor da galeria: serve o site (pasta site/) e guarda os contadores no MongoDB
+// Variáveis de ambiente: MONGODB_URI (obrigatória), PORT (o Render define sozinho)
+const express = require('express');
+const mongoose = require('mongoose');
+const path = require('path');
+const fs = require('fs/promises');
+const compression = require('compression');
 
-// Fila de vídeos: GitHub + Cloudflare R2.
-// A fila fica guardada no MongoDB e sobrevive aos reinícios do Render.
+const { MONGODB_URI, PORT = 3000 } = process.env;
+if (!MONGODB_URI) { console.error('Falta a variável MONGODB_URI'); process.exit(1); }
 
-const perm = m => Object.assign(new Error(m), { permanente: true });
-const MAX_TENT = 5;
-const MAX_BYTES = 90 * 1048576;
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
-function criarFila({
-  store,
-  gh,
-  marcar,
-  r2Processar = null,
-  base = 'site/',
-  log = console.log,
-  intervalo = 20000
-}) {
-  let ocupado = false;
-  let atual = null;
-  let timer = null;
-  let parado = false;
-  let prog = null;
+// Resposta instantânea para o "keep-alive" (não usa a base de dados), ver nota no fim do ficheiro
+app.get('/health', (_req, res) => res.type('text').send('ok'));
+// Comprime HTML, CSS, JS e JSON (fotos e vídeos já vêm comprimidos e ficam de fora)
+app.use(compression({ filter: (req, res) => /^\/media\//.test(req.path) ? false : compression.filter(req, res) }));
 
-  const etapa = (texto, frac) => {
-    if (prog) {
-      prog.etapa = texto;
-      prog.frac = frac;
-    }
-  };
+// Limite simples por IP nos contadores: 60 pedidos por minuto (só em /api)
+const lim = new Map();
+app.use('/api', (req, res, next) => {
+  const ip = req.ip, agora = Date.now();
+  let e = lim.get(ip);
+  if (!e || agora - e.t > 60000) e = { n: 0, t: agora };
+  e.n++; lim.set(ip, e);
+  if (e.n > 60) return res.status(429).json({ erro: 'Demasiados pedidos' });
+  next();
+});
+app.use('/api', express.json({ limit: '16kb' }));
+setInterval(() => { const a = Date.now(); for (const [k, v] of lim) if (a - v.t > 60000) lim.delete(k); }, 60000).unref();
 
-  const aoMarcar = p => {
-    if (prog && prog.etapa === 'A marcar') {
-      prog.frac = 0.06 + p * 0.84;
-    }
-  };
+const Contador = mongoose.model('Contador', new mongoose.Schema({
+  _id: String,
+  n: { type: Number, default: 0 },
+}, { versionKey: false }));
 
-  const lerGaleria = async h => {
-    const b = await gh.raw(base + 'gallery.json', h.commit);
-    if (!b) throw perm('gallery.json não encontrado no GitHub');
-    return JSON.parse(b.toString('utf8'));
-  };
+const somar = async k => (await Contador.findOneAndUpdate({ _id: k }, { $inc: { n: 1 } }, { upsert: true, new: true }).lean()).n;
+const ler = async k => (await Contador.findById(k).lean())?.n || 0;
 
-  const jsonGaleria = g =>
-    Buffer.from(JSON.stringify(g, null, 2), 'utf8');
-
-  async function novo(job, h) {
-    const g = await lerGaleria(h);
-    const pasta = (g.pastas || []).find(p => p.nome === job.pasta);
-
-    etapa('A buscar o original', 0.02);
-    const orig = await gh.raw(job.orig, h.commit);
-
-    if (!pasta) {
-      const lixo = [];
-
-      if (orig) lixo.push(job.orig);
-
-      if (job.capa && await gh.raw(base + job.capa, h.commit)) {
-        lixo.push(base + job.capa);
-      }
-
-      if (lixo.length) {
-        await gh.commit({
-          parent: h,
-          apagar: lixo,
-          mensagem: 'Limpar vídeo de pasta apagada'
-        });
-      }
-
-      return 'A pasta já não existe; ficheiros removidos';
-    }
-
-    const jaCa = (pasta.itens || []).some(i => i.src === job.src);
-
-    if (!orig) {
-      if (jaCa) return 'Já estava publicado';
-      throw perm('O original já não está no GitHub (' + job.orig + ')');
-    }
-
-    etapa('A marcar', 0.06);
-    const r = await marcar(orig, job.ext, aoMarcar);
-
-    etapa('A publicar', 0.92);
-
-    if (r.buf.length > MAX_BYTES) {
-      throw perm(
-        'O vídeo marcado fica com ' +
-        (r.buf.length / 1048576).toFixed(0) +
-        ' MB (máximo 90 MB)'
-      );
-    }
-
-    if (!jaCa) {
-      pasta.itens = pasta.itens || [];
-      pasta.itens.push({
-        tipo: 'video',
-        src: job.src,
-        capa: job.capa,
-        mime: 'video/mp4'
-      });
-    }
-
-    await gh.commit({
-      parent: h,
-      upserts: [
-        { path: base + job.src, buf: r.buf },
-        { path: base + 'gallery.json', buf: jsonGaleria(g) }
-      ],
-      apagar: [job.orig],
-      mensagem: 'Vídeo publicado com marca: ' + job.src
-    });
-
-    return r.jaTinha ? 'Já tinha marca; publicado' : 'Marcado e publicado';
-  }
-
-  async function atualizar(job, h) {
-    etapa('A buscar o original', 0.02);
-
-    const f = await gh.raw(base + job.src, h.commit);
-    if (!f) return 'O ficheiro já não existe';
-
-    etapa('A marcar', 0.06);
-    const r = await marcar(f, 'mp4', aoMarcar);
-
-    etapa('A publicar', 0.92);
-
-    if (r.jaTinha) return 'Já tinha marca';
-
-    if (r.buf.length > MAX_BYTES) {
-      throw perm(
-        'O vídeo marcado fica com ' +
-        (r.buf.length / 1048576).toFixed(0) +
-        ' MB (máximo 90 MB)'
-      );
-    }
-
-    const upserts = [{ path: base + job.src, buf: r.buf }];
-    const g = await lerGaleria(h);
-    let mudou = false;
-
-    for (const p of g.pastas || []) {
-      for (const i of p.itens || []) {
-        if (i.src === job.src && i.mime !== 'video/mp4') {
-          i.mime = 'video/mp4';
-          mudou = true;
-        }
-      }
-    }
-
-    if (mudou) {
-      upserts.push({
-        path: base + 'gallery.json',
-        buf: jsonGaleria(g)
-      });
-    }
-
-    await gh.commit({
-      parent: h,
-      upserts,
-      mensagem: 'Pôr marca de água em ' + job.src
-    });
-
-    return 'Marcado';
-  }
-
-  async function processarUm() {
-    if (ocupado || parado) return false;
-
-    ocupado = true;
-
-    try {
-      const job = await store.reivindicar();
-      if (!job) return false;
-
-      atual = job;
-
-      prog = {
-        id: String(job._id),
-        tipo: job.tipo,
-        pasta: job.pasta || '',
-        src: job.src,
-        etapa: 'A preparar',
-        frac: 0,
-        desde: Date.now(),
-        tentativa: job.tentativas,
-        max: MAX_TENT,
-        anterior: String(job.erro || '').slice(0, 200)
-      };
-
-      try {
-        let nota;
-
-        if (job.tipo === 'r2') {
-          if (!r2Processar) {
-            throw perm('O processamento de vídeos R2 não está configurado');
-          }
-
-          nota = await r2Processar(job, {
-            etapa,
-            aoMarcar
-          });
-        } else {
-          const h = await gh.head();
-
-          if (job.tipo === 'novo') {
-            nota = await novo(job, h);
-          } else if (job.tipo === 'atualizar') {
-            nota = await atualizar(job, h);
-          } else {
-            throw perm('Tipo de trabalho desconhecido: ' + job.tipo);
-          }
-        }
-
-        await store.concluir(job._id, nota || '');
-
-        log('[fila] ' + job.tipo + ' ' + job.src + ' -> ' + nota);
-
-      } catch (e) {
-        const definitivo = !!e.permanente || job.tentativas >= MAX_TENT;
-
-        log(
-          '[fila] falhou ' + job.src + ': ' + e.message +
-          (definitivo ? ' (definitivo)' : ' (repete)')
-        );
-
-        await store.falhou(
-          job._id,
-          String(e.message || e).slice(0, 300),
-          {
-            definitivo,
-            espera: 120000 * job.tentativas
-          }
-        );
-      }
-
-      return true;
-
-    } finally {
-      atual = null;
-      prog = null;
-      ocupado = false;
-    }
-  }
-
-  const ronda = async () => {
-    try {
-      while (!parado && await processarUm()) {}
-    } catch (e) {
-      console.error('[fila]', e);
-    }
-  };
-
-  return {
-    processarUm,
-
-    estado() {
-      return prog
-        ? { ...prog, seg: Math.round((Date.now() - prog.desde) / 1000) }
-        : null;
-    },
-
-    iniciar() {
-      if (!timer) {
-        timer = setInterval(ronda, intervalo);
-        timer.unref();
-        setTimeout(ronda, 3000).unref();
-      }
-    },
-
-    cutucar() {
-      setTimeout(ronda, 500).unref();
-    },
-
-    async parar() {
-      parado = true;
-
-      if (timer) clearInterval(timer);
-
-      if (atual) {
-        await store.devolver(atual._id).catch(() => {});
-      }
-    }
-  };
+// Memória curta (10 s) para o que todos pedem ao abrir o site, para não ir à base de dados de cada vez
+const memo = new Map();
+const lembrar = async (k, ms, fn) => { const m = memo.get(k); if (m && Date.now() - m.t < ms) return m.v; const v = await fn(); memo.set(k, { v, t: Date.now() }); return v; };
+// ---------- Acesso temporário aos ficheiros das pastas ----------
+// Ao abrir uma pasta, o browser recebe um cookie assinado, válido 2 h. O link de um ficheiro, enviado a outra pessoa, não abre.
+const { createHmac, createHash, randomBytes } = require('crypto');
+const SEGREDO = process.env.SEGREDO || randomBytes(32).toString('hex');
+const ACESSO_MS = 2 * 3600 * 1000;
+const assina = t => createHmac('sha256', SEGREDO).update(t).digest('hex');
+const nomeCookie = k => 'ac_' + createHash('sha1').update(k).digest('hex').slice(0, 16);
+const darAcesso = (req, res, k) => {
+  const exp = Date.now() + ACESSO_MS;
+  res.append('Set-Cookie', `${nomeCookie(k)}=${exp}.${assina(k + '|' + exp)}; Path=/; Max-Age=${ACESSO_MS / 1000}; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+};
+const temAcesso = (req, k) => {
+  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + nomeCookie(k) + '=(\\d+)\\.([0-9a-f]{64})'));
+  return !!m && Number(m[1]) > Date.now() && m[2] === assina(k + '|' + m[1]);
+};
+const lerPastas = async () => JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8')).pastas || [];
+// pode ver este ficheiro (ou vídeo do R2)? Admin, ou cookie de uma pasta que o contenha
+const eCapa = async f => (await lerPastas()).some(p => (p.itens || []).slice(0, 3).some(i => (i.tipo === 'video' ? i.capa : i.src) === f));
+async function podeVer(req, ficheiro) {
+  if (temAcesso(req, '*admin')) return true;
+  return (await lerPastas()).some(p => temAcesso(req, p.nome) && (p.itens || []).some(i => [i.src, i.capa, i.r2].includes(ficheiro)));
+}
+app.use(async (req, res, next) => {
+  try {
+    const c = path.posix.normalize(decodeURIComponent(req.path));
+    if (!/^\/media\//i.test(c) || await eCapa(c.slice(1)) || await podeVer(req, c.slice(1))) return next();
+  } catch (_) {}
+  res.status(403).send('Link expirado ou sem acesso');
+});
+// Nomes das pastas do gallery.json (lidos do disco no máximo de 30 em 30 s)
+let pastasCache = { t: 0, nomes: new Set() };
+async function nomesPastas() {
+  if (Date.now() - pastasCache.t < 30000) return pastasCache.nomes;
+  const g = JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8'));
+  pastasCache = { t: Date.now(), nomes: new Set((g.pastas || []).map(p => p.nome)) };
+  return pastasCache.nomes;
 }
 
-module.exports = { criarFila };
+app.post('/api/abrir', async (req, res) => {
+  try {
+    const nome = req.body && req.body.pasta;
+    if (!(await lerPastas()).some(p => p.nome === nome)) return res.status(404).json({ erro: 'Pasta não existe' });
+    darAcesso(req, res, nome); res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Visitas ao site
+app.post('/api/visita', async (_req, res) => {
+  try { const n = await somar('visitas'); memo.set('visitas', { v: n, t: Date.now() }); res.json({ total: n }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/visitas', async (_req, res) => {
+  try { res.json({ total: await lembrar('visitas', 10000, () => ler('visitas')) }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Desbloqueios por pasta (só conta pastas que existem no gallery.json)
+app.post('/api/desbloqueio', async (req, res) => {
+  try {
+    const nome = req.body && req.body.pasta;
+    if (typeof nome !== 'string' || !nome || nome.length > 200) return res.status(400).json({ erro: 'Pasta inválida' });
+    if (!(await nomesPastas()).has(nome)) return res.status(404).json({ erro: 'Pasta não existe' });
+    const n = await somar('desbloqueio:' + nome); memo.delete('desb');
+    res.json({ total: n });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/desbloqueios', async (_req, res) => {
+  try {
+    res.json(await lembrar('desb', 10000, async () => {
+      const docs = await Contador.find({ _id: /^desbloqueio:/ }).lean();
+      const pastas = {};
+      for (const d of docs) pastas[d._id.slice('desbloqueio:'.length)] = d.n;
+      return { pastas };
+    }));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ---------- Likes e dislikes por pasta ----------
+// Um voto por browser e por pasta (id aleatório guardado no browser). v: 1 = like, -1 = dislike, 0 = retirar.
+const Voto = mongoose.model('Voto', new mongoose.Schema({ _id: String, pasta: { type: String, index: true }, v: Number }, { versionKey: false }));
+const contarVotos = async filtro => {
+  const r = await Voto.aggregate([{ $match: filtro }, { $group: { _id: '$pasta',
+    likes: { $sum: { $cond: [{ $eq: ['$v', 1] }, 1, 0] } }, dislikes: { $sum: { $cond: [{ $eq: ['$v', -1] }, 1, 0] } } } }]);
+  return Object.fromEntries(r.map(x => [x._id, { likes: x.likes, dislikes: x.dislikes }]));
+};
+app.get('/api/votos', async (_req, res) => {
+  try { res.json({ pastas: await lembrar('votos', 10000, () => contarVotos({})) }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/voto', async (req, res) => {
+  try {
+    const { pasta, id, v } = req.body || {};
+    if (typeof pasta !== 'string' || !pasta || pasta.length > 200 || !/^[a-z0-9]{8,40}$/.test(String(id)) || ![1, -1, 0].includes(v))
+      return res.status(400).json({ erro: 'Pedido inválido' });
+    if (!(await nomesPastas()).has(pasta)) return res.status(404).json({ erro: 'Pasta não existe' });
+    const _id = id + ':' + pasta;
+    if (v) await Voto.updateOne({ _id }, { $set: { pasta, v } }, { upsert: true });
+    else await Voto.deleteOne({ _id });
+    memo.delete('votos');
+    res.json((await contarVotos({ pasta }))[pasta] || { likes: 0, dislikes: 0 });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ---------- Tickets (chat de suporte) ----------
+// Visitante: cria um ticket e recebe um token secreto (guardado no browser dele). Só quem tem o token vê a conversa.
+// Admin: usa o mesmo código do painel (enviado no cabeçalho x-admin). O servidor compara o SHA-256 com ADMIN_HASH.
+const crypto = require('crypto');
+const sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+const ADMIN_HASH = process.env.ADMIN_HASH || '54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423';
+const igual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+const MAX_MSGS = 200;
+const Ticket = mongoose.model('Ticket', new mongoose.Schema({
+  tokenHash: { type: String, required: true },
+  assunto: { type: String, required: true },
+  nome: { type: String, default: '' },
+  estado: { type: String, enum: ['aberto', 'fechado'], default: 'aberto' },
+  naoLidoAdmin: { type: Boolean, default: true },
+  naoLidoUser: { type: Boolean, default: false },
+  mensagens: [{ _id: false, de: String, texto: String, t: { type: Date, default: Date.now } }],
+}, { timestamps: { createdAt: 'criado', updatedAt: 'atualizado' }, versionKey: false }));
+
+const limpa = (v, max) => typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim().slice(0, max) : '';
+const idOk = id => mongoose.isValidObjectId(id) && /^[0-9a-f]{24}$/i.test(String(id));
+const vista = t => ({
+  id: String(t._id), assunto: t.assunto, nome: t.nome, estado: t.estado, criado: t.criado, atualizado: t.atualizado,
+  mensagens: (t.mensagens || []).map(m => ({ de: m.de, texto: m.texto, t: m.t })),
+});
+const SEM_TS = { timestamps: false }; // ler um ticket não muda a data de "última atividade"
+
+// No máximo 5 tickets novos por hora e por IP
+const criacoes = new Map();
+setInterval(() => { const a = Date.now(); for (const [k, v] of criacoes) if (a - v.t > 3600000) criacoes.delete(k); }, 600000).unref();
+
+// Devolve o ticket se o token (cabeçalho x-ticket-token) estiver certo; senão responde 404 e devolve null
+async function doVisitante(req, res) {
+  const tok = req.get('x-ticket-token') || '';
+  if (!idOk(req.params.id) || !tok) { res.status(404).json({ erro: 'Ticket não encontrado' }); return null; }
+  const t = await Ticket.findById(req.params.id).lean();
+  if (!t || !igual(sha(tok), t.tokenHash)) { res.status(404).json({ erro: 'Ticket não encontrado' }); return null; }
+  return t;
+}
+
+app.post('/api/tickets', async (req, res) => {
+  try {
+    const ip = req.ip, agora = Date.now();
+    let e = criacoes.get(ip);
+    if (!e || agora - e.t > 3600000) e = { n: 0, t: agora };
+    if (e.n >= 5) return res.status(429).json({ erro: 'Demasiados tickets seguidos. Tente mais tarde.' });
+    const b = req.body || {};
+    const assunto = limpa(b.assunto, 80), nome = limpa(b.nome, 40), texto = limpa(b.texto, 2000);
+    if (!assunto || !texto) return res.status(400).json({ erro: 'Preencha o assunto e a mensagem' });
+    const token = crypto.randomBytes(24).toString('hex');
+    const t = await Ticket.create({ tokenHash: sha(token), assunto, nome, mensagens: [{ de: 'user', texto }] });
+    e.n++; criacoes.set(ip, e);
+    res.json({ id: String(t._id), token });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Estado de vários tickets de uma vez (para o aviso "nova resposta"); só devolve os que o token confirma
+app.post('/api/tickets/resumo', async (req, res) => {
+  try {
+    const lista = Array.isArray(req.body && req.body.tickets) ? req.body.tickets.slice(0, 20) : [];
+    const validos = lista.filter(x => x && idOk(x.id) && typeof x.token === 'string');
+    // uma só consulta para todos os tickets (antes era uma por ticket)
+    const docs = validos.length ? await Ticket.find({ _id: { $in: validos.map(x => x.id) } }, { mensagens: 0 }).lean() : [];
+    const por = new Map(docs.map(d => [String(d._id), d]));
+    const out = [];
+    for (const x of validos) {
+      const t = por.get(String(x.id).toLowerCase());
+      if (t && igual(sha(x.token), t.tokenHash)) out.push({ id: String(t._id), estado: t.estado, naoLido: !!t.naoLidoUser });
+    }
+    res.json({ tickets: out });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.get('/api/tickets/:id', async (req, res) => {
+  try {
+    const t = await doVisitante(req, res); if (!t) return;
+    if (t.naoLidoUser) await Ticket.updateOne({ _id: t._id }, { $set: { naoLidoUser: false } }, SEM_TS);
+    res.json(vista(t));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.post('/api/tickets/:id/msg', async (req, res) => {
+  try {
+    const t = await doVisitante(req, res); if (!t) return;
+    if (t.estado === 'fechado') return res.status(409).json({ erro: 'Este ticket está fechado' });
+    const texto = limpa(req.body && req.body.texto, 2000);
+    if (!texto) return res.status(400).json({ erro: 'Mensagem vazia' });
+    const r = await Ticket.findOneAndUpdate(
+      { _id: t._id, estado: 'aberto', ['mensagens.' + (MAX_MSGS - 1)]: { $exists: false } },
+      { $push: { mensagens: { de: 'user', texto, t: new Date() } }, $set: { naoLidoAdmin: true } },
+      { new: true }).lean();
+    if (!r) return res.status(409).json({ erro: 'Não foi possível enviar (ticket fechado ou com demasiadas mensagens)' });
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ----- Admin -----
+const falhas = new Map(); // tentativas erradas por IP: 10 em 15 min
+setInterval(() => { const a = Date.now(); for (const [k, v] of falhas) if (a - v.t > 900000) falhas.delete(k); }, 60000).unref();
+function soAdmin(req, res, next) {
+  const ip = req.ip, agora = Date.now();
+  let f = falhas.get(ip); if (f && agora - f.t > 900000) f = null;
+  if (f && f.n >= 10) return res.status(429).json({ erro: 'Demasiadas tentativas. Tente mais tarde.' });
+  const k = req.get('x-admin') || '';
+  if (!k || !igual(sha(k), ADMIN_HASH)) { falhas.set(ip, { n: (f ? f.n : 0) + 1, t: f ? f.t : agora }); return res.status(401).json({ erro: 'Código errado' }); }
+  falhas.delete(ip); darAcesso(req, res, '*admin'); next();
+}
+
+app.get('/api/admin/tickets', soAdmin, async (_req, res) => {
+  try {
+    const l = await Ticket.find({}, { tokenHash: 0, mensagens: { $slice: -1 } }).sort({ atualizado: -1 }).limit(200).lean();
+    res.json(l.map(t => { const m = (t.mensagens || [])[0]; return {
+      id: String(t._id), assunto: t.assunto, nome: t.nome, estado: t.estado, naoLido: !!t.naoLidoAdmin,
+      atualizado: t.atualizado, ultima: m ? { de: m.de, texto: String(m.texto).slice(0, 90) } : null }; }));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.get('/api/admin/tickets/:id', soAdmin, async (req, res) => {
+  try {
+    if (!idOk(req.params.id)) return res.status(404).json({ erro: 'Ticket não encontrado' });
+    const t = await Ticket.findById(req.params.id).lean();
+    if (!t) return res.status(404).json({ erro: 'Ticket não encontrado' });
+    if (t.naoLidoAdmin) await Ticket.updateOne({ _id: t._id }, { $set: { naoLidoAdmin: false } }, SEM_TS);
+    res.json(vista(t));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.post('/api/admin/tickets/:id/msg', soAdmin, async (req, res) => {
+  try {
+    if (!idOk(req.params.id)) return res.status(404).json({ erro: 'Ticket não encontrado' });
+    const texto = limpa(req.body && req.body.texto, 2000);
+    if (!texto) return res.status(400).json({ erro: 'Mensagem vazia' });
+    const r = await Ticket.findOneAndUpdate(
+      { _id: req.params.id, ['mensagens.' + (MAX_MSGS - 1)]: { $exists: false } },
+      { $push: { mensagens: { de: 'admin', texto, t: new Date() } }, $set: { naoLidoUser: true, naoLidoAdmin: false } },
+      { new: true }).lean();
+    if (!r) return res.status(409).json({ erro: 'Ticket não existe ou já tem o máximo de mensagens' });
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.post('/api/admin/tickets/:id/estado', soAdmin, async (req, res) => {
+  try {
+    const estado = req.body && req.body.estado;
+    if (!idOk(req.params.id) || !['aberto', 'fechado'].includes(estado)) return res.status(400).json({ erro: 'Pedido inválido' });
+    const r = await Ticket.findOneAndUpdate({ _id: req.params.id }, { $set: { estado } }, { new: true }).lean();
+    if (!r) return res.status(404).json({ erro: 'Ticket não encontrado' });
+    res.json({ ok: true, estado });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ----- Pass VIP (códigos com validade; o pagamento é tratado fora do site) -----
+const Vip = mongoose.model('Vip', new mongoose.Schema({ _id: String, ate: Date }, { versionKey: false })); // _id = SHA-256 do código
+app.post('/api/admin/vip', soAdmin, async (req, res) => {
+  try {
+    const dias = Number(req.body && req.body.dias);
+    if (!Number.isInteger(dias) || dias < 1 || dias > 365) return res.status(400).json({ erro: 'Dias: 1 a 365' });
+    const codigo = 'VIP-' + crypto.randomBytes(6).toString('hex').toUpperCase(), ate = new Date(Date.now() + dias * 864e5);
+    await Vip.create({ _id: sha(codigo), ate });
+    res.json({ codigo, ate });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/vip', async (req, res) => {
+  try {
+    const v = await Vip.findById(sha(limpa(req.body && req.body.codigo, 40).toUpperCase())).lean();
+    if (!v || v.ate.getTime() <= Date.now()) return res.status(404).json({ erro: 'Código inválido ou expirado' });
+    res.json({ ate: v.ate.getTime() });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ----- Fila de vídeos (marca de água em segundo plano) -----
+// O painel põe o original no GitHub (pasta pendentes/) e regista aqui o trabalho. O servidor vai buscá-lo,
+// marca-o e publica-o, mesmo com o painel fechado. Também serve para marcar vídeos já publicados.
+// Variáveis no Render: GITHUB_TOKEN (Contents: Read and write), GITHUB_REPO (utilizador/nome), GITHUB_BRANCH (opcional, main)
+const { criarGithub } = require('./github');
+const { criarFila } = require('./fila');
+const criarStoreMongo = require('./fila-mongo');
+const { marcar, EXTS } = require('./marcar-video');
+const { GITHUB_TOKEN, GITHUB_REPO, GITHUB_BRANCH = 'main' } = process.env;
+const filaStore = criarStoreMongo(mongoose);
+const fila = (GITHUB_TOKEN && GITHUB_REPO)
+  ? criarFila({ store: filaStore, gh: criarGithub({ repo: GITHUB_REPO, token: GITHUB_TOKEN, branch: GITHUB_BRANCH }), marcar, base: 'site/' })
+  : null;
+const SEM_GH = 'Falta configurar GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render.';
+const caminhoOk = (s, pref) => typeof s === 'string' && s.length < 300 && s.startsWith(pref) && /^[\w\-./]+$/.test(s) && !s.includes('..') && !s.includes('//');
+
+app.post('/api/admin/fila', soAdmin, async (req, res) => {
+  try {
+    if (!fila) return res.status(503).json({ erro: SEM_GH });
+    const itens = Array.isArray(req.body && req.body.itens) ? req.body.itens.slice(0, 40) : [];
+    if (!itens.length) return res.status(400).json({ erro: 'Nada para pôr na fila' });
+    const lista = [];
+    for (const it of itens) {
+      if (it && it.tipo === 'novo' && typeof it.pasta === 'string' && it.pasta && it.pasta.length <= 200
+          && caminhoOk(it.orig, 'pendentes/') && caminhoOk(it.src, 'media/') && caminhoOk(it.capa, 'media/') && EXTS.has(String(it.ext).toLowerCase()))
+        lista.push({ tipo: 'novo', pasta: it.pasta, orig: it.orig, src: it.src, capa: it.capa, ext: String(it.ext).toLowerCase() });
+      else if (it && it.tipo === 'atualizar' && caminhoOk(it.src, 'media/')) lista.push({ tipo: 'atualizar', src: it.src });
+      else return res.status(400).json({ erro: 'Pedido inválido' });
+    }
+    let novos = 0;
+    for (const j of lista) if (await filaStore.adicionar(j)) novos++;
+    fila.cutucar();
+    res.json({ ok: true, novos, repetidos: lista.length - novos });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/admin/fila', soAdmin, async (_req, res) => {
+  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {
+  try { if (!fila) return res.status(503).json({ erro: SEM_GH }); await filaStore.repetirErros(); fila.cutucar(); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+// No plano grátis o Render adormece o servidor 15 min depois da última visita, o que cortaria um vídeo a meio.
+// Enquanto houver vídeos na fila, o servidor "visita-se" a si próprio de 4 em 4 minutos para ficar acordado.
+if (fila && process.env.RENDER_EXTERNAL_URL) {
+  setInterval(async () => {
+    try { const r = await filaStore.resumo(); if (r.pendentes + r.aProcessar > 0) await fetch(process.env.RENDER_EXTERNAL_URL + '/health'); } catch (_) {}
+  }, 4 * 60 * 1000).unref();
+}
+// O Render desliga o servidor a cada alteração no GitHub: devolve o vídeo em curso à fila para o próximo arranque o retomar
+process.on('SIGTERM', async () => { try { if (fila) await fila.parar(); } finally { process.exit(0); } });
+
+app.delete('/api/admin/tickets/:id', soAdmin, async (req, res) => {
+  try {
+    if (!idOk(req.params.id)) return res.status(404).json({ erro: 'Ticket não encontrado' });
+    await Ticket.deleteOne({ _id: req.params.id });
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ---------- Vídeos grandes no Cloudflare R2 (o GitHub só aceita até 100 MB por ficheiro) ----------
+// Variáveis no Render: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+// O admin envia o vídeo direto do browser para o R2 com um link temporário (o ficheiro não passa pelo Render).
+let r2 = null;
+function getR2() {
+  if (r2) return r2;
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) return null;
+  const { S3Client } = require('@aws-sdk/client-s3');
+  r2 = { bucket: R2_BUCKET, s3: new S3Client({ region: 'auto', forcePathStyle: true, endpoint: 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com',
+    credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } }) };
+  return r2;
+}
+const MAX_VIDEO = 1.6 * 1024 ** 3; // 1,5 GB com folga (um único envio no R2 aguenta até 5 GiB)
+const CHAVE_OK = /^videos\/[a-z0-9-]{1,60}\/[a-z0-9]{6,40}\.[a-z0-9]{2,5}$/;
+const semR2 = res => res.status(503).json({ erro: 'O armazenamento R2 ainda não está configurado no Render' });
+
+app.post('/api/admin/upload-url', soAdmin, async (req, res) => {
+  try {
+    const R = getR2(); if (!R) return semR2(res);
+    const b = req.body || {};
+    let tipo = /^video\/[a-z0-9.+-]{2,30}$/i.test(String(b.tipo)) ? String(b.tipo).toLowerCase() : 'video/mp4';
+    if (tipo === 'video/quicktime') tipo = 'video/mp4'; // .mov do iPhone toca como mp4
+    const tamanho = Number(b.tamanho);
+    if (!(tamanho > 0) || tamanho > MAX_VIDEO) return res.status(400).json({ erro: 'Vídeo demasiado grande (máximo 1,5 GB)' });
+    const pasta = String(b.pasta || 'geral').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'geral';
+    const ext = { 'video/mp4': 'mp4', 'video/webm': 'webm' }[tipo] || 'mp4';
+    const key = 'videos/' + pasta + '/' + crypto.randomBytes(8).toString('hex') + '.' + ext;
+    const { PutObjectCommand } = require('@aws-sdk/client-s3');
+    const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+    const url = await getSignedUrl(R.s3, new PutObjectCommand({ Bucket: R.bucket, Key: key, ContentType: tipo }), { expiresIn: 7200 });
+    res.json({ key, url, tipo });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.delete('/api/admin/video', soAdmin, async (req, res) => {
+  try {
+    const R = getR2(); if (!R) return semR2(res);
+    const k = String(req.query.k || '');
+    if (!CHAVE_OK.test(k)) return res.status(400).json({ erro: 'Chave inválida' });
+    const { DeleteObjectCommand } = require('@aws-sdk/client-s3');
+    await R.s3.send(new DeleteObjectCommand({ Bucket: R.bucket, Key: k }));
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// Visitantes: link temporário (2 h) para ver o vídeo; o bucket continua privado
+app.get('/api/video', async (req, res) => {
+  try {
+    const R = getR2(), k = String(req.query.k || '');
+    if (!R || !CHAVE_OK.test(k)) return res.status(404).json({ erro: 'Vídeo não encontrado' });
+    if (!(await podeVer(req, k))) return res.status(403).json({ erro: 'Sem acesso' });
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+    const url = await getSignedUrl(R.s3, new GetObjectCommand({ Bucket: R.bucket, Key: k }), { expiresIn: 7200 });
+    res.set('Cache-Control', 'no-store').json({ url });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ---------- Mensagem do dono (aparece no topo do site) ----------
+// Uma única mensagem de cada vez. "ate" vazio = fica até o dono a retirar.
+const Aviso = mongoose.model('Aviso', new mongoose.Schema({
+  _id: String,
+  texto: String,
+  ate: { type: Date, default: null },
+}, { versionKey: false }));
+const MAX_MINUTOS = 365 * 24 * 60;
+
+// Devolve a mensagem em vigor. "restaMs" é calculado aqui para não depender do relógio do visitante.
+app.get('/api/aviso', async (_req, res) => {
+  try {
+    const a = await lembrar('aviso', 10000, () => Aviso.findById('dono').lean());
+    const resta = a && a.ate ? new Date(a.ate).getTime() - Date.now() : null;
+    res.set('Cache-Control', 'no-store');
+    if (!a || !a.texto || (resta !== null && resta <= 0)) return res.json({ texto: '' });
+    res.json({ texto: a.texto, restaMs: resta });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/aviso', soAdmin, async (req, res) => {
+  try {
+    const b = req.body || {}, texto = limpa(b.texto, 500), minutos = Number(b.minutos);
+    if (!texto) return res.status(400).json({ erro: 'Escreve a mensagem' });
+    if (!Number.isInteger(minutos) || minutos < 0 || minutos > MAX_MINUTOS) return res.status(400).json({ erro: 'Duração inválida (máximo 365 dias)' });
+    const ate = minutos ? new Date(Date.now() + minutos * 60000) : null;
+    await Aviso.findOneAndUpdate({ _id: 'dono' }, { $set: { texto, ate } }, { upsert: true });
+    memo.delete('aviso');
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.delete('/api/admin/aviso', soAdmin, async (_req, res) => {
+  try { await Aviso.deleteOne({ _id: 'dono' }); memo.delete('aviso'); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// JSON inválido ou demasiado grande
+app.use('/api', (err, _req, res, _next) => res.status(err.status || 400).json({ erro: 'Pedido inválido' }));
+
+// ---------- Velocidade: miniaturas e cache ----------
+// /thumb?src=media/pasta/id.jpg&w=480 devolve a foto reduzida em WebP (guardada em cache).
+// Se o "sharp" não estiver instalado ou algo falhar, devolve a foto original.
+let sharp = null; try { sharp = require('sharp'); } catch (_) {}
+const fsSync = require('fs'), os = require('os');
+const SITE = path.join(__dirname, 'site');
+const THUMBS = path.join(os.tmpdir(), 'thumbs-galeria');
+try { fsSync.mkdirSync(THUMBS, { recursive: true }); } catch (_) {}
+const SRC_OK = /^media\/[a-z0-9-]{1,60}\/[a-z0-9]{1,40}(-capa)?\.jpg$/;
+const LARGURAS = [320, 480, 800, 1200];
+const emCurso = new Map();
+app.get('/thumb', async (req, res) => {
+  const src = String(req.query.src || ''), w = Number(req.query.w);
+  if (!SRC_OK.test(src) || !LARGURAS.includes(w)) return res.status(400).end();
+  try { if (!(await eCapa(src) || await podeVer(req, src))) return res.status(403).end(); } catch (_) { return res.status(403).end(); }
+  const orig = path.join(SITE, src);
+  const original = () => res.sendFile(orig, { headers: { 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) res.status(404).end(); });
+  if (!sharp || !fsSync.existsSync(orig)) return original();
+  const dest = path.join(THUMBS, crypto.createHash('sha1').update(src + '|' + w).digest('hex') + '.webp');
+  try {
+    if (!fsSync.existsSync(dest)) {
+      let p = emCurso.get(dest);
+      if (!p) {
+        const tmp = dest.replace(/\.webp$/, '.tmp.webp');
+        p = sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 76 }).toFile(tmp)
+          .then(() => fsSync.renameSync(tmp, dest)).finally(() => emCurso.delete(dest));
+        emCurso.set(dest, p);
+      }
+      await p;
+    }
+    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) original(); });
+  } catch (e) { console.error('thumb:', e.message); original(); }
+});
+
+// O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
+// HTML e JSON: o browser confirma sempre (resposta 304 rápida); fotos e vídeos: ficam 7 dias no browser.
+// Os vídeos .dat são enviados como video/mp4, para tocarem logo enquanto descarregam (suporta saltar no vídeo).
+app.use(express.static(path.join(__dirname, 'site'), {
+  extensions: ['html'],
+  setHeaders: (res, file) => {
+    if (/\.(html|json)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
+    else if (/[\\/]media[\\/]/.test(file)) {
+      res.setHeader('Cache-Control', 'private, max-age=7200');
+      if (/\.dat$/i.test(file)) res.setHeader('Content-Type', 'video/mp4');
+    } else res.setHeader('Cache-Control', 'public, max-age=3600');
+  },
+}));
+app.use((_req, res) => res.status(404).send('Not Found'));
+
+app.listen(PORT, () => console.log('A ouvir na porta', PORT));
+mongoose.connect(MONGODB_URI).then(() => { console.log('MongoDB ligado'); filaStore.limparAntigos().catch(() => {}); if (fila) fila.iniciar(); }).catch(e => console.error('Erro no MongoDB:', e.message));
