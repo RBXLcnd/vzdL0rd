@@ -42,6 +42,35 @@ const ler = async k => (await Contador.findById(k).lean())?.n || 0;
 // Memória curta (10 s) para o que todos pedem ao abrir o site, para não ir à base de dados de cada vez
 const memo = new Map();
 const lembrar = async (k, ms, fn) => { const m = memo.get(k); if (m && Date.now() - m.t < ms) return m.v; const v = await fn(); memo.set(k, { v, t: Date.now() }); return v; };
+// ---------- Acesso temporário aos ficheiros das pastas ----------
+// Ao abrir uma pasta, o browser recebe um cookie assinado, válido 2 h. O link de um ficheiro, enviado a outra pessoa, não abre.
+const { createHmac, createHash, randomBytes } = require('crypto');
+const SEGREDO = process.env.SEGREDO || randomBytes(32).toString('hex');
+const ACESSO_MS = 2 * 3600 * 1000;
+const assina = t => createHmac('sha256', SEGREDO).update(t).digest('hex');
+const nomeCookie = k => 'ac_' + createHash('sha1').update(k).digest('hex').slice(0, 16);
+const darAcesso = (req, res, k) => {
+  const exp = Date.now() + ACESSO_MS;
+  res.append('Set-Cookie', `${nomeCookie(k)}=${exp}.${assina(k + '|' + exp)}; Path=/; Max-Age=${ACESSO_MS / 1000}; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+};
+const temAcesso = (req, k) => {
+  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + nomeCookie(k) + '=(\\d+)\\.([0-9a-f]{64})'));
+  return !!m && Number(m[1]) > Date.now() && m[2] === assina(k + '|' + m[1]);
+};
+const lerPastas = async () => JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8')).pastas || [];
+// pode ver este ficheiro (ou vídeo do R2)? Admin, ou cookie de uma pasta que o contenha
+const eCapa = async f => (await lerPastas()).some(p => (p.itens || []).slice(0, 3).some(i => (i.tipo === 'video' ? i.capa : i.src) === f));
+async function podeVer(req, ficheiro) {
+  if (temAcesso(req, '*admin')) return true;
+  return (await lerPastas()).some(p => temAcesso(req, p.nome) && (p.itens || []).some(i => [i.src, i.capa, i.r2].includes(ficheiro)));
+}
+app.use(async (req, res, next) => {
+  try {
+    const c = path.posix.normalize(decodeURIComponent(req.path));
+    if (!/^\/media\//i.test(c) || await eCapa(c.slice(1)) || await podeVer(req, c.slice(1))) return next();
+  } catch (_) {}
+  res.status(403).send('Link expirado ou sem acesso');
+});
 // Nomes das pastas do gallery.json (lidos do disco no máximo de 30 em 30 s)
 let pastasCache = { t: 0, nomes: new Set() };
 async function nomesPastas() {
@@ -50,6 +79,14 @@ async function nomesPastas() {
   pastasCache = { t: Date.now(), nomes: new Set((g.pastas || []).map(p => p.nome)) };
   return pastasCache.nomes;
 }
+
+app.post('/api/abrir', async (req, res) => {
+  try {
+    const nome = req.body && req.body.pasta;
+    if (!(await lerPastas()).some(p => p.nome === nome)) return res.status(404).json({ erro: 'Pasta não existe' });
+    darAcesso(req, res, nome); res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
 
 // Visitas ao site
 app.post('/api/visita', async (_req, res) => {
@@ -79,6 +116,32 @@ app.get('/api/desbloqueios', async (_req, res) => {
       for (const d of docs) pastas[d._id.slice('desbloqueio:'.length)] = d.n;
       return { pastas };
     }));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ---------- Likes e dislikes por pasta ----------
+// Um voto por browser e por pasta (id aleatório guardado no browser). v: 1 = like, -1 = dislike, 0 = retirar.
+const Voto = mongoose.model('Voto', new mongoose.Schema({ _id: String, pasta: { type: String, index: true }, v: Number }, { versionKey: false }));
+const contarVotos = async filtro => {
+  const r = await Voto.aggregate([{ $match: filtro }, { $group: { _id: '$pasta',
+    likes: { $sum: { $cond: [{ $eq: ['$v', 1] }, 1, 0] } }, dislikes: { $sum: { $cond: [{ $eq: ['$v', -1] }, 1, 0] } } } }]);
+  return Object.fromEntries(r.map(x => [x._id, { likes: x.likes, dislikes: x.dislikes }]));
+};
+app.get('/api/votos', async (_req, res) => {
+  try { res.json({ pastas: await lembrar('votos', 10000, () => contarVotos({})) }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/voto', async (req, res) => {
+  try {
+    const { pasta, id, v } = req.body || {};
+    if (typeof pasta !== 'string' || !pasta || pasta.length > 200 || !/^[a-z0-9]{8,40}$/.test(String(id)) || ![1, -1, 0].includes(v))
+      return res.status(400).json({ erro: 'Pedido inválido' });
+    if (!(await nomesPastas()).has(pasta)) return res.status(404).json({ erro: 'Pasta não existe' });
+    const _id = id + ':' + pasta;
+    if (v) await Voto.updateOne({ _id }, { $set: { pasta, v } }, { upsert: true });
+    else await Voto.deleteOne({ _id });
+    memo.delete('votos');
+    res.json((await contarVotos({ pasta }))[pasta] || { likes: 0, dislikes: 0 });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
@@ -187,7 +250,7 @@ function soAdmin(req, res, next) {
   if (f && f.n >= 10) return res.status(429).json({ erro: 'Demasiadas tentativas. Tente mais tarde.' });
   const k = req.get('x-admin') || '';
   if (!k || !igual(sha(k), ADMIN_HASH)) { falhas.set(ip, { n: (f ? f.n : 0) + 1, t: f ? f.t : agora }); return res.status(401).json({ erro: 'Código errado' }); }
-  falhas.delete(ip); next();
+  falhas.delete(ip); darAcesso(req, res, '*admin'); next();
 }
 
 app.get('/api/admin/tickets', soAdmin, async (_req, res) => {
@@ -345,6 +408,7 @@ app.get('/api/video', async (req, res) => {
   try {
     const R = getR2(), k = String(req.query.k || '');
     if (!R || !CHAVE_OK.test(k)) return res.status(404).json({ erro: 'Vídeo não encontrado' });
+    if (!(await podeVer(req, k))) return res.status(403).json({ erro: 'Sem acesso' });
     const { GetObjectCommand } = require('@aws-sdk/client-s3');
     const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
     const url = await getSignedUrl(R.s3, new GetObjectCommand({ Bucket: R.bucket, Key: k }), { expiresIn: 7200 });
@@ -404,8 +468,9 @@ const emCurso = new Map();
 app.get('/thumb', async (req, res) => {
   const src = String(req.query.src || ''), w = Number(req.query.w);
   if (!SRC_OK.test(src) || !LARGURAS.includes(w)) return res.status(400).end();
+  try { if (!(await eCapa(src) || await podeVer(req, src))) return res.status(403).end(); } catch (_) { return res.status(403).end(); }
   const orig = path.join(SITE, src);
-  const original = () => res.sendFile(orig, { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } }, e => { if (e && !res.headersSent) res.status(404).end(); });
+  const original = () => res.sendFile(orig, { headers: { 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) res.status(404).end(); });
   if (!sharp || !fsSync.existsSync(orig)) return original();
   const dest = path.join(THUMBS, crypto.createHash('sha1').update(src + '|' + w).digest('hex') + '.webp');
   try {
@@ -419,7 +484,7 @@ app.get('/thumb', async (req, res) => {
       }
       await p;
     }
-    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' } }, e => { if (e && !res.headersSent) original(); });
+    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) original(); });
   } catch (e) { console.error('thumb:', e.message); original(); }
 });
 
@@ -431,7 +496,7 @@ app.use(express.static(path.join(__dirname, 'site'), {
   setHeaders: (res, file) => {
     if (/\.(html|json)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
     else if (/[\\/]media[\\/]/.test(file)) {
-      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cache-Control', 'private, max-age=7200');
       if (/\.dat$/i.test(file)) res.setHeader('Content-Type', 'video/mp4');
     } else res.setHeader('Cache-Control', 'public, max-age=3600');
   },
