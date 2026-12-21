@@ -352,6 +352,41 @@ app.get('/api/video', async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
+// ---------- Mensagem do dono (aparece no topo do site) ----------
+// Uma única mensagem de cada vez. "ate" vazio = fica até o dono a retirar.
+const Aviso = mongoose.model('Aviso', new mongoose.Schema({
+  _id: String,
+  texto: String,
+  ate: { type: Date, default: null },
+}, { versionKey: false }));
+const MAX_MINUTOS = 365 * 24 * 60;
+
+// Devolve a mensagem em vigor. "restaMs" é calculado aqui para não depender do relógio do visitante.
+app.get('/api/aviso', async (_req, res) => {
+  try {
+    const a = await lembrar('aviso', 10000, () => Aviso.findById('dono').lean());
+    const resta = a && a.ate ? new Date(a.ate).getTime() - Date.now() : null;
+    res.set('Cache-Control', 'no-store');
+    if (!a || !a.texto || (resta !== null && resta <= 0)) return res.json({ texto: '' });
+    res.json({ texto: a.texto, restaMs: resta });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/aviso', soAdmin, async (req, res) => {
+  try {
+    const b = req.body || {}, texto = limpa(b.texto, 500), minutos = Number(b.minutos);
+    if (!texto) return res.status(400).json({ erro: 'Escreve a mensagem' });
+    if (!Number.isInteger(minutos) || minutos < 0 || minutos > MAX_MINUTOS) return res.status(400).json({ erro: 'Duração inválida (máximo 365 dias)' });
+    const ate = minutos ? new Date(Date.now() + minutos * 60000) : null;
+    await Aviso.findOneAndUpdate({ _id: 'dono' }, { $set: { texto, ate } }, { upsert: true });
+    memo.delete('aviso');
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.delete('/api/admin/aviso', soAdmin, async (_req, res) => {
+  try { await Aviso.deleteOne({ _id: 'dono' }); memo.delete('aviso'); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
 // JSON inválido ou demasiado grande
 app.use('/api', (err, _req, res, _next) => res.status(err.status || 400).json({ erro: 'Pedido inválido' }));
 
