@@ -31,7 +31,7 @@ textarea{resize:vertical}
 .upw[data-e=ind] .upbar i{width:100%!important;animation:upind 1.3s ease-in-out infinite}
 @keyframes upind{50%{opacity:.35}}
 </style></head><body>
-<h1>Admin</h1><div id="upb" class="upw" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
+<h1>Admin</h1><div id="upb" class="upw" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="avw"></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
 <script>
 const HASH='54dd0df4cf723bf3415453bae95eddb64cf57e975bba51d2a63c080f570a9423',T='vzdL0rd',$=s=>document.querySelector(s),app=$('#app');
 let cfg=JSON.parse(localStorage.getItem('adm_cfg')||sessionStorage.getItem('adm_s')||'null'),g=null,gsha=null,PW='';
@@ -221,7 +221,25 @@ async function tkEnvia(){
   const i=$('#tki'),texto=i.value.trim();if(!texto||!TKid)return;i.disabled=true;tkErr('');
   try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});i.value='';tkN=-1;await tkPull()}catch(e){tkErr(e.message)}
   i.disabled=false;i.focus()}
-function draw(){initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+/* ---- Mensagem do dono ---- */
+let avInit=false;
+function initAv(){
+  if(avInit)return;avInit=true;const w=$('#avw');w.className='box';
+  w.innerHTML='<h2>Mensagem no site</h2><textarea id="avt" rows="3" maxlength="500" placeholder="Escreve a mensagem para quem entra no site…" style="width:100%"></textarea><div class="row"><label class="mut">Durante</label><input id="avn" type="number" min="1" value="1" style="width:5rem"><select id="avu" style="font:inherit;padding:.5rem;background:var(--bg);color:var(--fg)"><option value="1">minutos</option><option value="60">horas</option><option value="1440" selected>dias</option><option value="0">até eu retirar</option></select><button id="avp">Publicar</button><button class="s" id="avr">Retirar</button></div><div class="mut" id="ave">A ver…</div>';
+  $('#avu').onchange=()=>{$('#avn').disabled=$('#avu').value==='0'};
+  $('#avp').onclick=async()=>{const texto=$('#avt').value.trim(),minutos=Math.round((+$('#avn').value)*(+$('#avu').value));
+    if(!texto)return say('Escreve a mensagem.');
+    if($('#avu').value!=='0'&&!(minutos>0))return say('Indica durante quanto tempo.');
+    try{await tkApi('/aviso',{method:'POST',body:JSON.stringify({texto,minutos})});say('Mensagem publicada.');setTimeout(()=>say(''),4000);avEstado()}catch(e){say('Erro: '+e.message)}};
+  $('#avr').onclick=async()=>{try{await tkApi('/aviso',{method:'DELETE'});say('Mensagem retirada.');setTimeout(()=>say(''),4000);avEstado()}catch(e){say('Erro: '+e.message)}};
+  avEstado();setInterval(()=>{if(!document.hidden)avEstado()},30000)}
+async function avEstado(){
+  const e=$('#ave');
+  try{const r=await fetch('/api/aviso');if(!r.ok)throw 0;const d=await r.json();
+    if(!d.texto){e.textContent='Nenhuma mensagem no site.';return}
+    const fim=d.restaMs?'até '+new Date(Date.now()+d.restaMs).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'até a retirares';
+    e.textContent='No site agora ('+fim+'): '+d.texto}catch(_){e.textContent='Não consegui ler a mensagem atual.'}}
+function draw(){initAv();initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
   g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
   '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
   p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'')+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+

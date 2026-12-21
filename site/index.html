@@ -116,6 +116,12 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 #msg p{font-size:1.1rem;line-height:1.55;margin:0}
 #msg button{margin-top:1.3rem;font:inherit;font-weight:700;background:var(--acc);color:var(--accfg);border:0;border-radius:999px;padding:.6rem 1.5rem;cursor:pointer}
 
+/* ---- mensagem do dono ---- */
+#dono{position:relative;z-index:1;margin:.9rem var(--gut) 0;padding:.8rem 1.1rem;border-radius:14px;background:color-mix(in srgb,var(--acc) 14%,transparent);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);animation:rise .35s ease both}
+#dono[hidden]{display:none}
+#dono strong{display:block;font-size:.8rem;color:var(--acc)}
+#dono p{margin:.15rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+
 /* ---- suporte ---- */
 #sup{position:fixed;right:1rem;bottom:1rem;z-index:8;background:var(--acc);color:var(--accfg);border:0;border-radius:999px;padding:.7rem 1.2rem;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 8px 24px color-mix(in srgb,var(--acc) 40%,transparent);transition:transform .2s,box-shadow .2s}
 #sup:hover{transform:translateY(-2px)}
@@ -189,6 +195,7 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 </head>
 <body>
 <header class="bar"><span class="brand">vzdL0rd</span><button class="back" id="back" hidden>‹ Todas as pastas</button><span id="vis" hidden></span></header>
+<aside id="dono" role="status" hidden><strong>Mensagem do dono</strong><p id="donot"></p></aside>
 <section class="hero"><h1 id="t">Galeria</h1><span class="count" id="cnt" hidden></span></section>
 <main id="m"></main>
 <div id="msg" role="status"><div><p id="msgt"></p><button id="msgb" hidden></button></div></div>
@@ -490,8 +497,16 @@ $('#sup').onclick=()=>{$('#sp').hidden=false;$('#sup').hidden=true;spLista()};
 $('#spx').onclick=()=>{spPara();$('#sp').hidden=true;$('#sup').hidden=false;spResumo()};
 $('#spb').onclick=spLista;
 setInterval(()=>{if(!document.hidden&&$('#sp').hidden)spResumo()},60000);
+/* ---- mensagem do dono ---- */
+let donoT=null;
+async function avisoDono(){
+  try{const r=await fetch((data.contador_url||'').replace(/\/$/,'')+'/api/aviso');if(!r.ok)return;
+    const d=await r.json(),el=$('#dono');clearTimeout(donoT);
+    $('#donot').textContent=d.texto||'';el.hidden=!d.texto;
+    if(d.texto&&d.restaMs&&d.restaMs<864e5)donoT=setTimeout(()=>{el.hidden=true},d.restaMs)}catch(_){}}
+setInterval(()=>{if(!document.hidden)avisoDono()},60000);
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();spResumo()});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();spResumo();avisoDono()});
 </script>
 </body>
 </html>
