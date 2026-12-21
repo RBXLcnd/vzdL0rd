@@ -1,1 +1,156 @@
-
+{
+  "titulo": "Galeria",
+  "linkvertise_id": 11399171,
+  "validade_horas": 0,
+  "pastas": [
+    {
+      "nome": "Yuri Meireles",
+      "anuncios": 1,
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/yuri-meireles/mxurt9wx1.dat",
+          "capa": "media/yuri-meireles/mxurt9wx1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ],
+      "tags": [
+        "Homem"
+      ]
+    },
+    {
+      "nome": "Bernardo Cacella",
+      "anuncios": 1,
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/bernardo-cacella/mxuru4vl1.dat",
+          "capa": "media/bernardo-cacella/mxuru4vl1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ],
+      "tags": [
+        "Homem"
+      ]
+    },
+    {
+      "nome": "5v1 cascavel",
+      "anuncios": 1,
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/5v1-cascavel/mxvf80z71.dat",
+          "capa": "media/5v1-cascavel/mxvf80z71-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ],
+      "tags": [
+        "Sexo"
+      ]
+    },
+    {
+      "nome": "Alencar",
+      "anuncios": 1,
+      "criada": "2026-12-20T02:47:04.510Z",
+      "tags": [
+        "Mulher"
+      ],
+      "itens": [
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xt2n1.jpg"
+        },
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xuf02.jpg"
+        },
+        {
+          "tipo": "foto",
+          "src": "media/alencar/mxv8xvul3.jpg"
+        }
+      ]
+    },
+    {
+      "nome": "Richas",
+      "anuncios": 1,
+      "criada": "2026-12-20T03:01:39.988Z",
+      "tags": [
+        "Homem"
+      ],
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/richas/mxv9g3qk1.dat",
+          "capa": "media/richas/mxv9g3qk1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
+    },
+    {
+      "nome": "Cascavel",
+      "anuncios": 1,
+      "criada": "2026-12-20T17:10:22.903Z",
+      "tags": [
+        "Homem"
+      ],
+      "itens": [
+        {
+          "tipo": "video",
+          "r2": "videos/cascavel/3c886d5212fabda2.mp4",
+          "capa": "media/cascavel/mxw75wfh1-capa.jpg",
+          "mime": "video/mp4",
+          "tamanho": 96057088
+        },
+        {
+          "tipo": "video",
+          "src": "media/cascavel/mxw763os2.dat",
+          "capa": "media/cascavel/mxw763os2-capa.jpg",
+          "mime": "video/mp4"
+        },
+        {
+          "tipo": "video",
+          "src": "media/cascavel/mxw76iz43.dat",
+          "capa": "media/cascavel/mxw76iz43-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
+    },
+    {
+      "nome": "Cascavel 2",
+      "anuncios": 1,
+      "criada": "2026-12-20T17:12:20.357Z",
+      "tags": [
+        "Sexo"
+      ],
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/cascavel-2/mxw3ve301.dat",
+          "capa": "media/cascavel-2/mxw3ve301-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
+    },
+    {
+      "nome": "Mellace",
+      "anuncios": 1,
+      "criada": "2026-12-20T17:14:41.103Z",
+      "tags": [
+        "Homem"
+      ],
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/mellace/mxw3wcjo1.dat",
+          "capa": "media/mellace/mxw3wcjo1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
+    }
+  ],
+  "tags_disponiveis": [
+    "Mulher",
+    "Homem",
+    "Sexo"
+  ]
+}
