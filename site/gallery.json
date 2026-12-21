@@ -105,6 +105,13 @@
           "src": "media/cascavel/mxw76iz43.dat",
           "capa": "media/cascavel/mxw76iz43-capa.jpg",
           "mime": "video/mp4"
+        },
+        {
+          "tipo": "video",
+          "r2": "videos/cascavel/972c014cd1adbaa8.mp4",
+          "capa": "media/cascavel/mxxhcgen1-capa.jpg",
+          "mime": "video/mp4",
+          "tamanho": 96057088
         }
       ]
     },
