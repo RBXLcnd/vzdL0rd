@@ -106,4 +106,24 @@ async function marcar(buf, ext, onp) {
   }
 }
 
-module.exports = { marcar, ETIQUETA, EXTS };
+// Versão para ficheiros grandes: lê a entrada do disco e escreve o resultado em `saida`, sem carregar o vídeo na memória.
+// Devolve { jaTinha }: se for true, o vídeo já tinha marca e `saida` NÃO foi criado (usar a entrada).
+async function marcarFicheiro(entrada, ext, saida, onp) {
+  ext = String(ext || 'mp4').toLowerCase();
+  if (!EXTS.has(ext)) throw new Error('Formato de vídeo não suportado: ' + ext);
+  const fh = await fs.open(entrada, 'r');
+  try {
+    const b = Buffer.alloc(4 << 20);
+    const { bytesRead } = await fh.read(b, 0, b.length, 0);
+    if (b.subarray(0, bytesRead).includes(ETIQUETA)) return { jaTinha: true };
+  } finally { await fh.close(); }
+  const dur = onp ? await duracao(entrada) : null;
+  await correr(['-y', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-i', entrada,
+    '-map', '0:v:0', '-map', '0:a:0?', '-vf', filtro(),
+    '-c:v', 'libx264', '-crf', '26', '-preset', PRESET,
+    '-c:a', 'aac', '-b:a', '128k',
+    '-metadata', 'comment=' + ETIQUETA, '-movflags', '+faststart', '-f', 'mp4', saida], onp, dur);
+  return { jaTinha: false };
+}
+
+module.exports = { marcar, marcarFicheiro, ETIQUETA, EXTS };
