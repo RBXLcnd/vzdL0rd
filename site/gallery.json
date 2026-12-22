@@ -106,6 +106,13 @@
           "capa": "media/cascavel/mxy0qdrc1-capa.jpg",
           "mime": "video/mp4",
           "tamanho": 107693512
+        },
+        {
+          "tipo": "video",
+          "r2": "videos/cascavel/bc9d25c98976bca4.mp4",
+          "capa": "media/cascavel/mxyl41wp1-capa.jpg",
+          "mime": "video/mp4",
+          "tamanho": 96057088
         }
       ]
     },
