@@ -9,7 +9,15 @@ h1{margin:0 0 1rem;letter-spacing:-.02em}h2{margin:0 0 .5rem;font-size:1.1rem}
 input,button,textarea{font:inherit;padding:.5rem .7rem;border-radius:4px;border:1px solid var(--mut);background:var(--bg);color:var(--fg)}
 button{background:var(--acc);color:var(--bg);border:0;cursor:pointer}button.s{background:none;color:var(--acc);padding:.2rem .5rem}
 .box{background:var(--card);border-radius:6px;padding:1rem;margin:0 0 1rem}.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}
-.it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}.mut{color:var(--mut);font-size:.9rem}
+.it{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;border-top:1px solid var(--mut);padding:.2rem 0}
+.it.vid{align-items:center;flex-wrap:wrap}
+.itl{display:flex;align-items:center;gap:.6rem;min-width:0;overflow-wrap:anywhere}
+.vth{width:72px;height:48px;object-fit:cover;border-radius:4px;background:var(--bg);flex:none;display:block}
+.ita{display:flex;gap:.4rem;flex:none}
+.pv{padding:.2rem 0 .7rem}
+.pv video{display:block;width:100%;max-width:420px;max-height:240px;border-radius:6px;background:#000}
+.pv small{display:block;color:var(--mut);margin-top:.3rem}
+.pv small button{margin-left:.5rem}.mut{color:var(--mut);font-size:.9rem}
 #st{position:sticky;bottom:0;background:var(--acc);color:var(--bg);padding:.5rem 1rem;border-radius:4px;display:none}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;flex:1}
 .chip{background:none;color:var(--fg);border:1px solid var(--mut);border-radius:999px;padding:.25rem .8rem;font-size:.9rem}
@@ -256,13 +264,58 @@ async function avEstado(){
     if(!d.texto){e.textContent='Nenhuma mensagem no site.';return}
     const fim=d.restaMs?'até '+new Date(Date.now()+d.restaMs).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'até a retirares';
     e.textContent='No site agora ('+fim+'): '+d.texto}catch(_){e.textContent='Não consegui ler a mensagem atual.'}}
-function draw(){initAv();initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
+// ---- preview de vídeos: os primeiros 5 segundos, sem som, para saber qual é qual ----
+const PV_SEG=5;let PV=null;
+function itemHtml(it,i,k){
+  const nome=esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'');
+  if(it.tipo!=='video')return '<div class="it"><span>🖼 '+nome+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>';
+  const th=it.capa?'<img class="vth" loading="lazy" alt="" src="/thumb?src='+encodeURIComponent(it.capa)+'&w=320" data-c="/'+esc(encodeURI(it.capa))+'">':'<span class="vth"></span>';
+  return '<div class="it vid"><div class="itl">'+th+'<span>🎬 '+nome+'</span></div><span class="ita"><button class="s" data-pv="'+i+','+k+'">▶ Ver '+PV_SEG+' s</button><button class="s" data-x="'+i+','+k+'">Apagar</button></span></div>'}
+function pvFechar(){
+  if(!PV)return;const p=PV;PV=null;
+  try{p.v.pause();p.v.removeAttribute('src');p.v.load()}catch(_){}
+  p.div.remove();p.btn.textContent='▶ Ver '+PV_SEG+' s'}
+async function pvAbrir(btn){
+  const[i,k]=btn.dataset.pv.split(',').map(Number),it=g.pastas[i]&&g.pastas[i].itens[k];if(!it)return;
+  if(PV&&PV.btn===btn)return pvFechar();   // 2.º clique fecha
+  pvFechar();
+  const div=document.createElement('div');div.className='pv';
+  const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='metadata';
+  const info=document.createElement('small');info.textContent='A carregar…';
+  const rep=document.createElement('button');rep.className='s';rep.textContent='Repetir';rep.hidden=true;
+  div.append(v,info);btn.closest('.it').after(div);btn.textContent='⏹ Fechar';PV={div,v,btn};
+  const eu=PV;let refrescou=false;
+  const url=async()=>{
+    if(!it.r2)return '/'+encodeURI(it.src);
+    let r=await fetch('/api/video?k='+encodeURIComponent(it.r2));
+    if(r.status===403){await tkApi('/fila');r=await fetch('/api/video?k='+encodeURIComponent(it.r2))}   // renova o acesso do admin e tenta de novo
+    const d=await r.json().catch(()=>({}));if(!d.url)throw new Error('sem link');return d.url};
+  const tocar=async()=>{
+    v.src=await url();
+    try{await v.play()}catch(e){if(PV===eu&&!v.error)info.textContent='O navegador não deixou tocar sozinho. Carrega no vídeo.'}};
+  const acabou=()=>{if(PV!==eu)return;v.pause();info.textContent='Fim dos '+PV_SEG+' s ';info.append(rep);rep.hidden=false};
+  v.onplaying=()=>{if(PV===eu&&!rep.isConnected)info.textContent='A tocar sem som · '+PV_SEG+' s'};
+  v.ontimeupdate=()=>{if(v.currentTime>=PV_SEG)acabou()};
+  v.onended=acabou;
+  rep.onclick=()=>{info.textContent='A tocar sem som · '+PV_SEG+' s';v.currentTime=0;v.play().catch(()=>{})};
+  v.onerror=async()=>{
+    if(PV!==eu)return;
+    if(!refrescou&&!it.r2){refrescou=true;try{await tkApi('/fila');v.src='/'+encodeURI(it.src);await v.play();return}catch(_){}}   // o acesso podia ter expirado: renova e repete
+    if(PV===eu)info.textContent='Não consegui tocar este vídeo.'};
+  try{await tocar()}catch(e){if(PV===eu)info.textContent='Não consegui obter o vídeo ('+e.message+').'}}
+function ligaPreviews(){
+  app.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>pvAbrir(b));
+  app.querySelectorAll('img.vth').forEach(im=>im.onerror=()=>{   // miniatura: tenta de novo (o acesso de admin pode ainda não existir) e depois usa a imagem original
+    if(!im.dataset.r){im.dataset.r='1';setTimeout(()=>{im.src=im.src+'&_='+Date.now()},2500)}
+    else if(im.dataset.r==='1'){im.dataset.r='2';im.src=im.dataset.c}
+    else im.style.visibility='hidden'})}
+function draw(){pvFechar();initAv();initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
   g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
   '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
-  p.itens.map((it,k)=>'<div class="it"><span>'+(it.tipo==='video'?'🎬':'🖼')+' '+esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'')+'</span><button class="s" data-x="'+i+','+k+'">Apagar</button></div>').join('')+'</div>').join('')+
+  p.itens.map((it,k)=>itemHtml(it,i,k)).join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
   $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});NT=[];draw();await saveG()};
-  $('#sr').onclick=carregaStats;filaInit();pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
+  ligaPreviews();$('#sr').onclick=carregaStats;filaInit();pintaStats();if(!ST.tentou){ST.tentou=true;carregaStats()}
   const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>saveG().catch(e=>say('Erro: '+e.message)),700)};
   $('#tb').onclick=async()=>{const t=$('#tn').value.trim().replace(/\s+/g,' ').slice(0,30);if(!t)return;if(g.tags_disponiveis.some(x=>x.toLowerCase()===t.toLowerCase()))return say('Essa tag já existe.');g.tags_disponiveis.push(t);draw();await saveG()};
   $('#tn').onkeydown=e=>{if(e.key==='Enter')$('#tb').click()};
