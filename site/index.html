@@ -197,6 +197,7 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .note .tutl{all:unset;cursor:pointer;color:var(--acc);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .note .tutl2{all:unset;cursor:pointer;color:var(--gold);font-weight:700;text-decoration:underline}
 .note .tutl:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+a.spp{display:inline-block;text-decoration:none}
 .ganhar+.ganhar{margin-top:1rem}
 .ganhar{margin-top:3rem;display:flex;align-items:center;flex-wrap:wrap;gap:.8rem 1.5rem;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:1.2rem 1.4rem}
 .ganhar div{flex:1;min-width:14rem}
@@ -221,6 +222,7 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
   <div class="tutb">
     <button class="tutc" id="tutx" aria-label="Fechar">×</button>
     <h2 id="tutt">Como desbloquear a pasta</h2>
+    <div id="tutpass">
     <p class="tuts">Vai abrir uma página do Linkvertise. Siga estes 4 passos:</p>
     <ol class="tl">
       <li><div><strong>Clique em “Get access”</strong><small>É o botão laranja grande, no fim do cartão.</small></div><span class="mk or">Get access</span></li>
@@ -229,7 +231,9 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
       <li><div><strong>Clique em “Open here”</strong><small>Você volta para a galeria e a pasta fica desbloqueada.</small></div><span class="mk or">Open here ↗</span></li>
     </ol>
     <p class="tutt">Desative o adblock e a VPN, senão o desbloqueio pode falhar.</p>
+    </div>
     <p id="tutn" hidden></p>
+    <p class="tutt">📲 <strong>Siga-nos no TikTok @nessemundopt para adicionarmos mais pastas!</strong> <a class="spp" href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Seguir no TikTok</a></p>
     <p class="tutt">⭐ <strong>VIP: por R$ 25 fica 1 ano sem precisar de ver anúncios em todas as pastas.</strong> <button type="button" class="spp" id="vipq">Quero o VIP</button></p>
     <button class="spp" id="tutok">Entendi, continuar</button>
   </div>
@@ -325,6 +329,8 @@ function abrirPasta(p){
 const TUT='gal_tut';
 function tutorial(p){ // p = pasta a desbloquear depois do tutorial (null = só consultar)
   const n=p?total(p):0,t=$('#tut'),nn=$('#tutn');
+  const passos=!p||!lerLS(TUT).v; // os 4 passos só na primeira vez (ou quando a pessoa pede "Como desbloquear?")
+  $('#tutpass').hidden=!passos;$('#tutt').textContent=passos?'Como desbloquear a pasta':'Desbloquear a pasta';
   nn.hidden=n<2;nn.textContent=n>1?'Esta pasta tem '+n+' anúncios, por isso vai repetir estes passos '+n+' vezes.':'';
   $('#tutok').textContent=p?'Entendi, desbloquear a pasta':'Fechar';
   $('#tutok').onclick=()=>{gravaLS(TUT,{v:1});t.hidden=true;if(p)irPasso(p,1)};
