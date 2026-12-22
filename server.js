@@ -57,7 +57,13 @@ const temAcesso = (req, k) => {
   const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + nomeCookie(k) + '=(\\d+)\\.([0-9a-f]{64})'));
   return !!m && Number(m[1]) > Date.now() && m[2] === assina(k + '|' + m[1]);
 };
-const lerPastas = async () => JSON.parse(await fs.readFile(path.join(__dirname, 'site', 'gallery.json'), 'utf8')).pastas || [];
+let _gal = { m: 0, v: [] };
+const lerPastas = async () => {
+  const f = path.join(__dirname, 'site', 'gallery.json'), st = await fs.stat(f);
+  if (st.mtimeMs === _gal.m) return _gal.v;
+  const v = JSON.parse(await fs.readFile(f, 'utf8')).pastas || [];
+  _gal = { m: st.mtimeMs, v }; return v;
+};
 // pode ver este ficheiro (ou vídeo do R2)? Admin, ou cookie de uma pasta que o contenha
 const eCapa = async f => (await lerPastas()).some(p => (p.itens || []).slice(0, 3).some(i => (i.tipo === 'video' ? i.capa : i.src) === f));
 async function podeVer(req, ficheiro) {
@@ -658,30 +664,47 @@ const SITE = path.join(__dirname, 'site');
 const THUMBS = path.join(os.tmpdir(), 'thumbs-galeria');
 try { fsSync.mkdirSync(THUMBS, { recursive: true }); } catch (_) {}
 const SRC_OK = /^media\/[a-z0-9-]{1,60}\/[a-z0-9]{1,40}(-capa)?\.jpg$/;
-const LARGURAS = [320, 480, 800, 1200];
+const LARGURAS = [240, 320, 480, 800, 1200];
 const emCurso = new Map();
+async function thumbPronta(src, w) { // devolve o caminho da miniatura (cria-a se ainda não existir) ou null
+  const orig = path.join(SITE, src);
+  if (!sharp || !fsSync.existsSync(orig)) return null;
+  const dest = path.join(THUMBS, crypto.createHash('sha1').update(src + '|' + w).digest('hex') + '.webp');
+  if (fsSync.existsSync(dest)) return dest;
+  let p = emCurso.get(dest);
+  if (!p) {
+    const tmp = dest.replace(/\.webp$/, '.tmp.webp');
+    p = sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 72 }).toFile(tmp)
+      .then(() => fsSync.renameSync(tmp, dest)).finally(() => emCurso.delete(dest));
+    emCurso.set(dest, p);
+  }
+  await p; return dest;
+}
 app.get('/thumb', async (req, res) => {
   const src = String(req.query.src || ''), w = Number(req.query.w);
   if (!SRC_OK.test(src) || !LARGURAS.includes(w)) return res.status(400).end();
-  try { if (!(await eCapa(src) || await podeVer(req, src))) return res.status(403).end(); } catch (_) { return res.status(403).end(); }
-  const orig = path.join(SITE, src);
-  const original = () => res.sendFile(orig, { headers: { 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) res.status(404).end(); });
-  if (!sharp || !fsSync.existsSync(orig)) return original();
-  const dest = path.join(THUMBS, crypto.createHash('sha1').update(src + '|' + w).digest('hex') + '.webp');
+  let capa = false;
+  try { capa = await eCapa(src); if (!(capa || await podeVer(req, src))) return res.status(403).end(); } catch (_) { return res.status(403).end(); }
+  // as capas já são públicas: o browser pode guardá-las 7 dias; o resto só 2 h e só para quem tem acesso
+  const cc = capa ? 'public, max-age=604800' : 'private, max-age=7200';
+  const original = () => res.sendFile(path.join(SITE, src), { headers: { 'Cache-Control': cc } }, e => { if (e && !res.headersSent) res.status(404).end(); });
   try {
-    if (!fsSync.existsSync(dest)) {
-      let p = emCurso.get(dest);
-      if (!p) {
-        const tmp = dest.replace(/\.webp$/, '.tmp.webp');
-        p = sharp(orig).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 76 }).toFile(tmp)
-          .then(() => fsSync.renameSync(tmp, dest)).finally(() => emCurso.delete(dest));
-        emCurso.set(dest, p);
-      }
-      await p;
-    }
-    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=7200' } }, e => { if (e && !res.headersSent) original(); });
+    const dest = await thumbPronta(src, w);
+    if (!dest) return original();
+    res.sendFile(dest, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': cc } }, e => { if (e && !res.headersSent) original(); });
   } catch (e) { console.error('thumb:', e.message); original(); }
 });
+// Ao arrancar, prepara em segundo plano as miniaturas das capas (as 3 primeiras de cada pasta),
+// para ninguém ter de esperar que sejam criadas na primeira visita.
+async function aquecerCapas() {
+  if (!sharp) return;
+  try {
+    for (const p of await lerPastas()) for (const [k, i] of (p.itens || []).slice(0, 3).entries()) {
+      const src = i.tipo === 'video' ? i.capa : i.src;
+      if (typeof src === 'string' && SRC_OK.test(src)) await thumbPronta(src, k ? 240 : 480).catch(() => {});
+    }
+  } catch (_) {}
+}
 
 // O site (só a pasta site/ é pública; server.js e package.json nunca são servidos)
 // HTML e JSON: o browser confirma sempre (resposta 304 rápida); fotos e vídeos: ficam 7 dias no browser.
@@ -698,5 +721,5 @@ app.use(express.static(path.join(__dirname, 'site'), {
 }));
 app.use((_req, res) => res.status(404).send('Not Found'));
 
-app.listen(PORT, () => console.log('A ouvir na porta', PORT));
+app.listen(PORT, () => { console.log('A ouvir na porta', PORT); setTimeout(aquecerCapas, 1500); });
 mongoose.connect(MONGODB_URI).then(() => { console.log('MongoDB ligado'); filaStore.limparAntigos().catch(() => {}); if (fila) fila.iniciar(); }).catch(e => console.error('Erro no MongoDB:', e.message));
