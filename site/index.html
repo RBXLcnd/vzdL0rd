@@ -197,6 +197,7 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .note .tutl{all:unset;cursor:pointer;color:var(--acc);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .note .tutl2{all:unset;cursor:pointer;color:var(--gold);font-weight:700;text-decoration:underline}
 .note .tutl:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ganhar+.ganhar{margin-top:1rem}
 .ganhar{margin-top:3rem;display:flex;align-items:center;flex-wrap:wrap;gap:.8rem 1.5rem;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:1.2rem 1.4rem}
 .ganhar div{flex:1;min-width:14rem}
 .ganhar strong{display:block;font-size:1.1rem}
@@ -364,6 +365,7 @@ function home(){
     g.append(b)});
   m.append(g);
   m.insertAdjacentHTML('beforeend','<p class="empty" id="nada" style="display:none">Nenhuma pasta encontrada.</p>');
+  m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Siga-me no TikTok</strong><span>@nessemundopt: mais animações e novidades das pastas.</span></div><a href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Abrir TikTok</a></aside>');
   m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Quer ganhar dinheiro com links?</strong><span>Crie os seus links, partilhe e comece a ganhar com o Linkvertise.</span></div><a href="https://linkvertise.com/?affiliate_id=3040044" target="_blank" rel="noopener sponsored">Comece agora</a><small>Link de afiliado</small></aside>');
   pintaDesb();aplicaBusca()}
 /* ---- likes e dislikes (só em pastas desbloqueadas) ---- */
