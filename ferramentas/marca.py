@@ -68,11 +68,11 @@ def marcar_video(src, dst):
     base = f"text='{TEXTO}':{ff}fontcolor=white@0.6:shadowcolor=black@0.5:shadowx=2:shadowy=2"
     filtro = ",".join([
         # centro, sempre visível e fraca
-        f"drawtext={base.replace('0.6','0.22')}:fontsize=h/6:x=(w-tw)/2:y=(h-th)/2",
+        f"drawtext={base.replace('0.6','0.22')}:fontsize=min(h/6\\,w/6.5):x=(w-tw)/2:y=(h-th)/2",
         # canto que muda de sítio a cada 4 s (para não a cortarem)
-        f"drawtext={base}:fontsize=h/14:x=w/30:y=h/30:enable='lt(mod(t,12),4)'",
-        f"drawtext={base}:fontsize=h/14:x=w-tw-w/30:y=h/30:enable='between(mod(t,12),4,8)'",
-        f"drawtext={base}:fontsize=h/14:x=w-tw-w/30:y=h-th-h/30:enable='gte(mod(t,12),8)'",
+        f"drawtext={base}:fontsize=min(h/14\\,w/10):x=w/30:y=h/30:enable='lt(mod(t,12),4)'",
+        f"drawtext={base}:fontsize=min(h/14\\,w/10):x=w-tw-w/30:y=h/30:enable='between(mod(t,12),4,8)'",
+        f"drawtext={base}:fontsize=min(h/14\\,w/10):x=w-tw-w/30:y=h-th-h/30:enable='gte(mod(t,12),8)'",
     ])
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vf", filtro,
            "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-c:a", "copy",
