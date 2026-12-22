@@ -302,6 +302,74 @@ app.post('/api/admin/tickets/:id/estado', soAdmin, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
+// ----- Convites: cada amigo que entra pelo link de alguém e confirma o TikTok vale 1 crédito (1 crédito = 1 foto/vídeo) -----
+const Convite = mongoose.model('Convite', new mongoose.Schema({ _id: String, codigo: { type: String, unique: true } }, { versionKey: false })); // _id = id anónimo do dono
+const Indicacao = mongoose.model('Indicacao', new mongoose.Schema({
+  dono: { type: String, index: true }, convidado: { type: String, unique: true }, tiktok: { type: String, unique: true },
+  ip: String, em: { type: Date, default: Date.now }, anulada: Boolean }, { versionKey: false }));
+Indicacao.collection.createIndex({ dono: 1, ip: 1 }, { unique: true }).catch(() => {});   // um amigo por rede e por dono
+const Gasto = mongoose.model('Gasto', new mongoose.Schema({ uid: { type: String, index: true }, pasta: String, custo: Number, em: { type: Date, default: Date.now } }, { versionKey: false }));
+const UID_OK = /^[a-z0-9]{8,40}$/, TT_OK = /^[a-z0-9._]{2,24}$/;
+const saldoDe = async uid => {
+  const [conv, g] = await Promise.all([Indicacao.countDocuments({ dono: uid, anulada: { $ne: true } }),
+    Gasto.aggregate([{ $match: { uid } }, { $group: { _id: null, t: { $sum: '$custo' } } }])]);
+  return { convidados: conv, saldo: Math.max(0, conv - (g[0] ? g[0].t : 0)) };
+};
+app.post('/api/ref/estado', async (req, res) => {
+  try {
+    const uid = req.body && req.body.uid;
+    if (!UID_OK.test(String(uid))) return res.status(400).json({ erro: 'Pedido inválido' });
+    let c = await Convite.findById(uid).lean();
+    for (let t = 0; !c && t < 5; t++) { try { c = (await Convite.create({ _id: uid, codigo: randomBytes(5).toString('hex').toUpperCase() })).toObject(); } catch (e) { c = await Convite.findById(uid).lean(); } }
+    if (!c) return res.status(500).json({ erro: 'Falhou' });
+    res.json({ codigo: c.codigo, ...(await saldoDe(uid)) });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/ref/confirmar', async (req, res) => {
+  try {
+    const { uid, codigo } = req.body || {}, tiktok = limpa(req.body && req.body.tiktok, 40).replace(/^@/, '').toLowerCase();
+    if (!UID_OK.test(String(uid)) || !/^[A-Z0-9]{4,12}$/.test(String(codigo))) return res.status(400).json({ erro: 'Pedido inválido' });
+    if (!TT_OK.test(tiktok)) return res.status(400).json({ erro: 'Escreva o seu @ do TikTok (só letras, números, ponto e _).' });
+    const c = await Convite.findOne({ codigo }).lean();
+    if (!c) return res.status(404).json({ erro: 'Este link de convite não é válido.' });
+    if (c._id === uid) return res.status(400).json({ erro: 'Não pode usar o seu próprio link.' });
+    const ip = sha(req.ip);
+    if (await Indicacao.countDocuments({ ip, em: { $gt: new Date(Date.now() - 864e5) } }) >= 3) return res.status(429).json({ erro: 'Já houve confirmações a mais desta rede hoje. Tente amanhã.' });
+    try { await Indicacao.create({ dono: c._id, convidado: uid, tiktok, ip }); }
+    catch (e) { if (e && e.code === 11000) return res.status(409).json({ erro: 'Este convite (ou este TikTok) já foi usado.' }); throw e; }
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+const trancasRef = new Set();
+app.post('/api/ref/gastar', async (req, res) => {
+  const uid = req.body && req.body.uid;
+  try {
+    if (!UID_OK.test(String(uid)) || trancasRef.has(uid)) return res.status(400).json({ erro: 'Pedido inválido' });
+    trancasRef.add(uid);
+    const p = (await lerPastas()).find(x => x.nome === (req.body && req.body.pasta));
+    if (!p || !(p.itens || []).length) return res.status(404).json({ erro: 'Pasta não existe ou está vazia' });
+    const custo = p.itens.length, { saldo } = await saldoDe(uid);
+    if (saldo < custo) return res.status(402).json({ erro: 'Créditos insuficientes', custo, saldo });
+    await Gasto.create({ uid, pasta: p.nome, custo });
+    res.json({ ok: true, custo, ...(await saldoDe(uid)) });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+  finally { trancasRef.delete(uid); }
+});
+app.get('/api/admin/ref', soAdmin, async (_req, res) => {
+  try {
+    const l = await Indicacao.find().sort({ em: -1 }).limit(200).lean(), cs = await Convite.find({ _id: { $in: [...new Set(l.map(x => x.dono))] } }).lean();
+    const cod = Object.fromEntries(cs.map(c => [c._id, c.codigo]));
+    res.json(l.map(x => ({ id: String(x._id), dono: cod[x.dono] || '?', tiktok: x.tiktok, em: x.em, anulada: !!x.anulada })));
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.post('/api/admin/ref/anular', soAdmin, async (req, res) => {
+  try {
+    const id = req.body && req.body.id;
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ erro: 'Pedido inválido' });
+    await Indicacao.updateOne({ _id: id }, { $set: { anulada: true } }); res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
 // ----- Pass VIP (códigos com validade; o pagamento é tratado fora do site) -----
 const Vip = mongoose.model('Vip', new mongoose.Schema({ _id: String, ate: Date }, { versionKey: false })); // _id = SHA-256 do código
 app.post('/api/admin/vip', soAdmin, async (req, res) => {
