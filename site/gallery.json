@@ -96,12 +96,6 @@
       "itens": [
         {
           "tipo": "video",
-          "src": "media/cascavel/mxw763os2.dat",
-          "capa": "media/cascavel/mxw763os2-capa.jpg",
-          "mime": "video/mp4"
-        },
-        {
-          "tipo": "video",
           "src": "media/cascavel/mxw76iz43.dat",
           "capa": "media/cascavel/mxw76iz43-capa.jpg",
           "mime": "video/mp4"
