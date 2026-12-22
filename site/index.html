@@ -359,8 +359,8 @@ function home(){
     b.querySelector('strong').textContent=p.nome;
     b.querySelector('span').textContent=contagem(p);
     if(p.itens[0])b.querySelector('.top').append(media(p.itens[0],'thumb',n<8,480));
-    if(p.itens[1])b.querySelector('.b1').append(media(p.itens[1],'thumb',false,320));
-    if(p.itens[2])b.querySelector('.b2').append(media(p.itens[2],'thumb',false,320));
+    if(p.itens[1])b.querySelector('.b1').append(media(p.itens[1],'thumb',false,240));
+    if(p.itens[2])b.querySelector('.b2').append(media(p.itens[2],'thumb',false,240));
     const e=document.createElement('em');
     e.textContent=total(p)===0?'':livre(p)?'Desbloqueada':'Bloqueada: '+total(p)+(total(p)>1?' anúncios':' anúncio');
     if(e.textContent)b.append(e);
