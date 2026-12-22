@@ -175,8 +175,10 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---- tutorial de desbloqueio ---- */
-#tut{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:1rem;background:rgba(8,6,12,.86);overflow:auto}
-#tut[hidden]{display:none}
+#tut,#refm{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:1rem;background:rgba(8,6,12,.86);overflow:auto}
+#tut[hidden],#refm[hidden]{display:none}
+#refm input{display:block;width:100%;margin:.9rem 0 0;background-image:none;padding:.7rem 1rem;box-sizing:border-box}
+#refe{color:var(--gold)}
 .tutb{position:relative;width:min(34rem,100%);background:var(--card2);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:1.6rem 1.4rem 1.4rem;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:zin .3s cubic-bezier(.2,.8,.2,1)}
 .tutb h2{margin:0 2.5rem .3rem 0;font-size:1.55rem;line-height:1.15;letter-spacing:-.02em}
 .tuts{margin:0 0 1.1rem;color:var(--mut)}
@@ -218,6 +220,17 @@ a.spp{display:inline-block;text-decoration:none}
   <button id="x" aria-label="Fechar">×</button><button id="pv" aria-label="Anterior">‹</button><button id="nx" aria-label="Próximo">›</button>
   <div id="ct"></div><div id="stage"></div><div id="cap"></div>
 </div>
+<div id="refm" role="dialog" aria-modal="true" aria-labelledby="refmt" hidden>
+  <div class="tutb">
+    <button class="tutc" id="refx" aria-label="Fechar">×</button>
+    <h2 id="refmt">Foi convidado!</h2>
+    <p class="tuts">Siga <strong>@nessemundopt</strong> no TikTok e escreva abaixo o seu @ do TikTok. Assim, o seu amigo ganha 1 crédito para abrir pastas sem anúncios.</p>
+    <p><a class="spp" href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Abrir o TikTok</a></p>
+    <input id="refu" class="busca" placeholder="@seu_tiktok" maxlength="25" autocomplete="off" autocapitalize="none" aria-label="O seu @ do TikTok">
+    <p id="refe" class="tutt" hidden></p>
+    <button class="spp" id="refok" style="display:block;width:100%;margin-top:1rem">Já segui, confirmar</button>
+  </div>
+</div>
 <div id="tut" role="dialog" aria-modal="true" aria-labelledby="tutt" hidden>
   <div class="tutb">
     <button class="tutc" id="tutx" aria-label="Fechar">×</button>
@@ -235,6 +248,8 @@ a.spp{display:inline-block;text-decoration:none}
     <p id="tutn" hidden></p>
     <p class="tutt">📲 <strong>Siga-nos no TikTok @nessemundopt para adicionarmos mais pastas!</strong> <a class="spp" href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Seguir no TikTok</a></p>
     <p class="tutt">⭐ <strong>VIP: por R$ 25 fica 1 ano sem precisar de ver anúncios em todas as pastas.</strong> <button type="button" class="spp" id="vipq">Quero o VIP</button></p>
+    <p id="refdica" class="tutt" hidden></p>
+    <button type="button" class="spp" id="refusa" hidden style="display:block;width:100%;margin-top:.8rem"></button>
     <button class="spp" id="tutok">Entendi, continuar</button>
   </div>
 </div>
@@ -326,6 +341,27 @@ function abrirPasta(p){
   if(livre(p)){location.hash=encodeURIComponent(p.nome);return}
   if(!lvId()){aviso('Falta o linkvertise_id no gallery.json.');return}
   tutorial(p)} // mostra sempre o tutorial e a oferta VIP antes do anúncio
+/* ---- convites: cada amigo que entra pelo seu link e segue o TikTok vale 1 crédito (1 crédito = 1 foto ou vídeo) ---- */
+const RK='gal_ref';let REF=null;
+async function postJ(rota,corpo){const r=await fetch((data.contador_url||'').replace(/\/$/,'')+rota,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});let j={};try{j=await r.json()}catch(_){}return{ok:r.ok,j}}
+async function refEstado(){const id=votanteId();if(!id)return null;try{const{ok,j}=await postJ('/api/ref/estado',{uid:id});if(ok){REF=j;return j}}catch(_){}return null}
+function refPinta(){const e=$('#refc');if(!e||!REF)return;
+  e.querySelector('span').textContent='Cada amigo que entrar pelo seu link e seguir o TikTok vale 1 crédito (1 crédito = 1 foto ou vídeo). Amigos: '+REF.convidados+' · Créditos: '+REF.saldo+'.';
+  const b=e.querySelector('button');b.hidden=false;
+  b.onclick=async()=>{const l=location.origin+location.pathname+'?ref='+REF.codigo;
+    try{await navigator.clipboard.writeText(l);b.textContent='Copiado ✓';setTimeout(()=>b.textContent='Copiar o meu link',2000)}catch(_){prompt('Copie o seu link:',l)}}}
+function refEntrada(){ // ao carregar: guarda o código do link e pede a confirmação do TikTok
+  const q=new URLSearchParams(location.search),c=(q.get('ref')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
+  if(q.has('ref')){q.delete('ref');const r=q.toString();history.replaceState(null,'',location.pathname+(r?'?'+r:'')+location.hash)}
+  if(c&&!lerLS(RK).ok)gravaLS(RK,{c});
+  const g=lerLS(RK);if(g.c&&!g.ok)setTimeout(()=>refAbre(g.c),900)}
+function refAbre(c){
+  const t=$('#refm'),er=$('#refe');er.hidden=true;t.hidden=false;$('#refu').focus();
+  $('#refx').onclick=()=>{t.hidden=true};
+  $('#refok').onclick=async()=>{const id=votanteId();if(!id)return;
+    const{ok,j}=await postJ('/api/ref/confirmar',{uid:id,codigo:c,tiktok:$('#refu').value}).catch(()=>({ok:false,j:{}}));
+    if(ok){gravaLS(RK,{c,ok:1});t.hidden=true;aviso('Obrigado! O seu amigo ganhou 1 crédito.','Fechar',()=>$('#msg').classList.remove('on'))}
+    else{er.textContent=j.erro||'Não foi possível confirmar. Tente de novo.';er.hidden=false}}}
 const TUT='gal_tut';
 function tutorial(p){ // p = pasta a desbloquear depois do tutorial (null = só consultar)
   const n=p?total(p):0,t=$('#tut'),nn=$('#tutn');
@@ -333,6 +369,13 @@ function tutorial(p){ // p = pasta a desbloquear depois do tutorial (null = só 
   $('#tutpass').hidden=!passos;$('#tutt').textContent=passos?'Como desbloquear a pasta':'Desbloquear a pasta';
   nn.hidden=n<2;nn.textContent=n>1?'Esta pasta tem '+n+' anúncios, por isso vai repetir estes passos '+n+' vezes.':'';
   $('#tutok').textContent=p?'Entendi, desbloquear a pasta':'Fechar';
+  {const bu=$('#refusa'),dica=$('#refdica'),custo=p?p.itens.length:0;bu.hidden=true;dica.hidden=true;
+    if(p&&custo>0)refEstado().then(e=>{if(!e||$('#tut').hidden)return;
+      if(e.saldo>=custo){bu.hidden=false;bu.textContent='🎟 Usar '+custo+' crédito'+(custo>1?'s':'')+' (tem '+e.saldo+') e abrir sem anúncios';
+        bu.onclick=async()=>{bu.disabled=true;const r=await postJ('/api/ref/gastar',{uid:votanteId(),pasta:p.nome}).catch(()=>({ok:false,j:{}}));bu.disabled=false;
+          if(r.ok){const u=lerLS(LS);u[p.nome]=horas()>0?Date.now()+horas()*36e5:Number.MAX_SAFE_INTEGER;gravaLS(LS,u);REF=null;$('#tut').hidden=true;location.hash=encodeURIComponent(p.nome);route()}
+          else{dica.textContent=r.j.erro||'Não foi possível usar os créditos.';dica.hidden=false}}}
+      else{dica.textContent='🎟 Convide amigos: esta pasta custa '+custo+' crédito'+(custo>1?'s':'')+' (tem '+e.saldo+').';dica.hidden=false}})}
   $('#tutok').onclick=()=>{gravaLS(TUT,{v:1});t.hidden=true;if(p)irPasso(p,1)};
   t.hidden=false;$('#tutok').focus()}
 $('#vipq').onclick=()=>{$('#tut').hidden=true;$('#sup').click()};
@@ -371,6 +414,8 @@ function home(){
     g.append(b)});
   m.append(g);
   m.insertAdjacentHTML('beforeend','<p class="empty" id="nada" style="display:none">Nenhuma pasta encontrada.</p>');
+  m.insertAdjacentHTML('beforeend','<aside class="ganhar" id="refc"><div><strong>Convide amigos e abra pastas sem anúncios</strong><span>A carregar…</span></div><button type="button" class="spp" hidden>Copiar o meu link</button></aside>');
+  refEstado().then(refPinta);
   m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Siga-me no TikTok</strong><span>@nessemundopt: mais animações e novidades das pastas.</span></div><a href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Abrir TikTok</a></aside>');
   m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Quer ganhar dinheiro com links?</strong><span>Crie os seus links, partilhe e comece a ganhar com o Linkvertise.</span></div><a href="https://linkvertise.com/?affiliate_id=3040044" target="_blank" rel="noopener sponsored">Comece agora</a><small>Link de afiliado</small></aside>');
   pintaDesb();aplicaBusca()}
@@ -591,7 +636,7 @@ async function avisoDono(){
     if(d.texto&&d.restaMs&&d.restaMs<864e5)donoT=setTimeout(()=>{el.hidden=true},d.restaMs)}catch(_){}}
 setInterval(()=>{if(!document.hidden)avisoDono()},60000);
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();carregaVotos();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;refEntrada();visitas();desbloqueios();carregaVotos();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
 </script>
 </body>
 </html>

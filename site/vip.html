@@ -1,12 +1,26 @@
 <!DOCTYPE html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<title>Criar código VIP</title>
-<body style="font:16px system-ui;max-width:24rem;margin:2rem auto;padding:0 1rem">
+<title>Admin: VIP e convites</title>
+<body style="font:16px system-ui;max-width:34rem;margin:2rem auto;padding:0 1rem">
 <h1>Criar código VIP</h1>
 <p><input id="k" type="password" placeholder="Código de admin"></p>
-<p>Dias: <input id="d" type="number" min="1" max="365" value="30"></p>
+<p>Dias: <input id="d" type="number" min="1" max="365" value="365"></p>
 <button id="b">Criar</button><p id="o"></p>
+<h1>Convites</h1>
+<p>Confirme no TikTok (lista de seguidores) se o @ segue a conta; se não seguir, anule.</p>
+<button id="l">Ver convites</button><div id="t"></div>
 <script>
-b.onclick=async()=>{try{const r=await fetch('/api/admin/vip',{method:'POST',headers:{'Content-Type':'application/json','x-admin':k.value},body:JSON.stringify({dias:+d.value})}),j=await r.json();
+const H=()=>({'Content-Type':'application/json','x-admin':k.value});
+b.onclick=async()=>{try{const r=await fetch('/api/admin/vip',{method:'POST',headers:H(),body:JSON.stringify({dias:+d.value})}),j=await r.json();
 o.textContent=r.ok?j.codigo+' (válido até '+new Date(j.ate).toLocaleDateString('pt-PT')+')':j.erro}catch(_){o.textContent='Falhou'}};
+async function lista(){t.textContent='A carregar…';try{const r=await fetch('/api/admin/ref',{headers:H()}),j=await r.json();
+ if(!r.ok){t.textContent=j.erro||'Falhou';return}
+ t.textContent='';if(!j.length)t.textContent='Ainda não há convites.';
+ j.forEach(x=>{const p=document.createElement('p'),a=document.createElement('a');
+  a.href='https://www.tiktok.com/@'+encodeURIComponent(x.tiktok);a.target='_blank';a.rel='noopener';a.textContent='@'+x.tiktok;
+  p.append(a,' · dono '+x.dono+' · '+new Date(x.em).toLocaleDateString('pt-PT')+(x.anulada?' · ANULADO':' '));
+  if(!x.anulada){const q=document.createElement('button');q.textContent='Anular';q.onclick=async()=>{if(!confirm('Anular este convite?'))return;
+   await fetch('/api/admin/ref/anular',{method:'POST',headers:H(),body:JSON.stringify({id:x.id})});lista()};p.append(q)}
+  t.append(p)})}catch(_){t.textContent='Falhou'}}
+l.onclick=lista;
 </script>
