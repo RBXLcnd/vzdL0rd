@@ -49,6 +49,7 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 /* ---- aviso, pesquisa, tags ---- */
 .note{background:color-mix(in srgb,var(--gold) 9%,transparent);border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);border-radius:10px;padding:.4rem .9rem;margin:0 0 .9rem;width:fit-content;max-width:100%;font-size:.85rem;line-height:1.4}
 .busca{display:inline-block;vertical-align:middle;width:min(100%,19rem);padding:.55rem 1rem .55rem 2.6rem;margin:0 .8rem 1.1rem 0;border-radius:999px;border:1px solid var(--line);background-color:var(--card2);color:var(--fg);font:inherit;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%238a8d94' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:.9rem center;transition:box-shadow .2s,border-color .2s}
+.busca.ord{width:auto;padding:.55rem 1rem;cursor:pointer;background-image:none}
 .busca:focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 28%,transparent)}
 .tags{display:inline-flex;vertical-align:middle;flex-wrap:wrap;gap:.5rem;max-width:100%;margin:0 0 1.1rem}
 .tags button{all:unset;cursor:pointer;padding:.35rem .95rem;border-radius:999px;border:1px solid var(--line);background:var(--card2);font-size:.9rem;transition:background .2s,color .2s,border-color .2s,transform .15s}
@@ -339,7 +340,10 @@ function home(){
   if(data.pastas.some(p=>total(p)>0))m.insertAdjacentHTML('beforeend','<p class="note">Você desbloqueia cada pasta apenas uma vez. Depois de desbloqueada, não precisa desbloquear de novo. <button type="button" class="tutl">Como desbloquear?</button> · <button type="button" class="tutl2 vipl">'+(vip()?'VIP ativo':'Tenho um código VIP')+'</button></p>');
   if(data.pastas.length>1){
     const i=document.createElement('input');i.type='search';i.className='busca';i.placeholder='Pesquisar pasta…';i.value=busca;i.setAttribute('aria-label','Pesquisar pasta por nome');
-    i.oninput=()=>{busca=i.value;aplicaBusca()};m.append(i)}
+    i.oninput=()=>{busca=i.value;aplicaBusca()};m.append(i);
+    const s=document.createElement('select');s.className='busca ord';s.setAttribute('aria-label','Ordenar pastas');
+    ORDENS.forEach(([k,t])=>{const o=document.createElement('option');o.value=k;o.textContent='Ordenar: '+t;s.append(o)});
+    s.value=ordem();s.onchange=()=>{gravaLS(ORD,{o:s.value});animar=true;home()};m.append(s)}
   const bt=barraTags();if(bt)m.append(bt);
   const g=document.createElement('div');g.className='grid'+(animar?' anim':'');animar=false;
   ordenadas().filter(p=>!filtro||tagsDe(p).some(t=>t.toLowerCase()===filtro)).forEach((p,n)=>{
@@ -452,7 +456,22 @@ function barraTags(){ // botões para filtrar por tag (só aparece se alguma pas
 // pasta "nova": criada há menos de data.dias_nova dias (por defeito 7; 0 desliga o selo)
 const ehNova=p=>{const d=data.dias_nova===undefined?7:+data.dias_nova,t=Date.parse(p.criada||'');return d>0&&t>0&&Date.now()-t<d*864e5&&Date.now()>=t-864e5};
 // mais desbloqueadas primeiro; em caso de empate mantém a ordem do gallery.json
-const ordenadas=()=>data.pastas.map((p,i)=>[p,i]).sort((a,b)=>(DESB[b[0].nome]||0)-(DESB[a[0].nome]||0)||a[1]-b[1]).map(x=>x[0]);
+// ordenação escolhida pela pessoa (guardada no browser)
+const ORD='gal_ordem',ORDENS=[['popular','Mais desbloqueadas'],['recentes','Mais recentes'],['antigas','Mais antigas'],['ficheiros','Mais ficheiros'],['nota','Melhor classificação']];
+let VOTOS={};
+const ordem=()=>{const o=lerLS(ORD).o;return ORDENS.some(x=>x[0]===o)?o:'popular'};
+const dataDe=p=>Date.parse(p.criada||'')||0;
+const notaDe=p=>{const v=VOTOS[p.nome]||{likes:0,dislikes:0};return (v.likes+1)/(v.likes+v.dislikes+2)}; // suaviza: 1 like não vence 50 likes
+const ordenadas=()=>{const o=ordem(),pop=p=>DESB[p.nome]||0;
+  const cmp={popular:(a,b)=>pop(b)-pop(a),
+    recentes:(a,b)=>dataDe(b)-dataDe(a),
+    antigas:(a,b)=>(dataDe(a)||Infinity)-(dataDe(b)||Infinity),
+    ficheiros:(a,b)=>b.itens.length-a.itens.length,
+    nota:(a,b)=>notaDe(b)-notaDe(a)||((VOTOS[b.nome]||{}).likes||0)-((VOTOS[a.nome]||{}).likes||0)}[o];
+  return data.pastas.map((p,i)=>[p,i]).sort((a,b)=>cmp(a[0],b[0])||a[1]-b[1]).map(x=>x[0])};
+function carregaVotos(){fetch((data.contador_url||'').replace(/\/$/,'')+'/api/votos').then(r=>r.json()).then(r=>{
+  if(!r||!r.pastas)return;const antes=ordenadas().map(p=>p.nome).join('|');VOTOS=r.pastas;
+  if(ordem()==='nota'&&!cur&&!location.hash&&ordenadas().map(p=>p.nome).join('|')!==antes)home()}).catch(()=>{})}
 function pintaDesb(){ // mostra "N desbloqueios" nas pastas que já foram desbloqueadas
   document.querySelectorAll('.stack[data-n]').forEach(b=>{
     const n=DESB[b.dataset.n]||0;let e=b.querySelector('small');
@@ -564,7 +583,7 @@ async function avisoDono(){
     if(d.texto&&d.restaMs&&d.restaMs<864e5)donoT=setTimeout(()=>{el.hidden=true},d.restaMs)}catch(_){}}
 setInterval(()=>{if(!document.hidden)avisoDono()},60000);
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();carregaVotos();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
 </script>
 </body>
 </html>
