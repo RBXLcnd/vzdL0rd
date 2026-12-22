@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<script>try{var t=localStorage.getItem("gal_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galeria</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,7 +11,9 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{--bg:#0f0d14;--card:#211c2b;--card2:#17131f;--line:rgba(255,255,255,.09);--fg:#f1eef8;--mut:#a29cb3;--acc:#9a86ff;--accfg:#120d26;--gold:#f2c768;--ok:#7be0a4;--gut:clamp(1.25rem,5vw,3.5rem);--sh:0 12px 32px rgba(0,0,0,.5);color-scheme:dark}
-@media(prefers-color-scheme:light){:root{--bg:#f5f3fa;--card:#e7e3f1;--card2:#ffffff;--line:rgba(30,16,70,.12);--fg:#19141f;--mut:#6b6579;--acc:#5436e8;--accfg:#ffffff;--gold:#9a6a06;--ok:#14804a;--sh:0 12px 30px rgba(40,20,90,.2);color-scheme:light}}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f5f3fa;--card:#e7e3f1;--card2:#ffffff;--line:rgba(30,16,70,.12);--fg:#19141f;--mut:#6b6579;--acc:#5436e8;--accfg:#ffffff;--gold:#9a6a06;--ok:#14804a;--sh:0 12px 30px rgba(40,20,90,.2);color-scheme:light}}
+:root[data-theme=light]{--bg:#f5f3fa;--card:#e7e3f1;--card2:#ffffff;--line:rgba(30,16,70,.12);--fg:#19141f;--mut:#6b6579;--acc:#5436e8;--accfg:#ffffff;--gold:#9a6a06;--ok:#14804a;--sh:0 12px 30px rgba(40,20,90,.2);color-scheme:light}
+:root[data-theme=dark]{--bg:#0f0d14;--card:#211c2b;--card2:#17131f;--line:rgba(255,255,255,.09);--fg:#f1eef8;--mut:#a29cb3;--acc:#9a86ff;--accfg:#120d26;--gold:#f2c768;--ok:#7be0a4;--sh:0 12px 32px rgba(0,0,0,.5);color-scheme:dark}
 
 /* ---- proteção do conteúdo (não mexer) ---- */
 @media print{body{display:none!important}}
@@ -61,6 +64,10 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .stack:active{transform:scale(.98)}
 .stack:focus-visible,.tile:focus-visible{outline:3px solid var(--acc);outline-offset:6px;border-radius:14px}
 .stack.off{display:none}
+.nsb{margin-left:auto;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;padding:.3rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+.nsb[aria-pressed=true]{background:var(--acc);color:var(--accfg);border-color:transparent}
+.nsb+.nsb{margin-left:0}
+.nospoiler .stack .pile .thumb,.nospoiler .stack .pile .ph{filter:blur(22px);transform:scale(1.25)}
 .stack .pile{position:relative;aspect-ratio:1;margin-bottom:1rem}
 .stack .pile>*{position:absolute;inset:0;border-radius:14px;background:var(--card);overflow:hidden;box-shadow:var(--sh);transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s}
 .stack .pile>.b2{transform:rotate(-4deg) translateX(-1.5%)}
@@ -77,7 +84,6 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .stack em{display:inline-block;margin-top:.55rem;font-style:normal;font-size:.78rem;font-weight:600;color:var(--gold);border:1px solid color-mix(in srgb,currentColor 38%,transparent);padding:.1rem .65rem;border-radius:999px}
 .stack:has(.lk.o) em{color:var(--ok)}
 .stack small{display:block;font-size:.8rem;color:var(--mut);margin-top:.4rem}
-.stack .vt{display:block;font-style:normal;font-size:.8rem;color:var(--mut);margin-top:.2rem}
 .stack .nova{position:absolute;top:.7rem;right:.7rem;z-index:3;background:var(--acc);color:var(--accfg);font-size:.75rem;font-weight:800;padding:.15rem .7rem;border-radius:999px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.4);animation:pulse 2s ease-out 3}
 .lk{position:absolute;left:.7rem;top:.7rem;z-index:3;width:2.2rem;height:2.2rem;padding:.5rem;border-radius:50%;background:rgba(14,12,20,.74);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);pointer-events:none}
 .lk.o{color:#9ff0b5}
@@ -197,11 +203,10 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .ganhar a{background:var(--acc);color:var(--accfg);font-weight:700;text-decoration:none;padding:.6rem 1.2rem;border-radius:8px;transition:transform .2s,box-shadow .2s}
 .ganhar a:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.3)}
 .ganhar small{flex-basis:100%;font-size:.75rem;color:var(--mut)}
-.ganhar+.ganhar{margin-top:1rem}
 </style>
 </head>
 <body>
-<header class="bar"><span class="brand">vzdL0rd</span><button class="back" id="back" hidden>‹ Todas as pastas</button><span id="vis" hidden></span></header>
+<header class="bar"><span class="brand">vzdL0rd</span><button class="back" id="back" hidden>‹ Todas as pastas</button><button type="button" class="nsb" id="ns" aria-pressed="false">🙈 Sem spoiler</button><button type="button" class="nsb" id="tm" aria-label="Mudar entre modo claro e escuro"></button><span id="vis" hidden></span></header>
 <aside id="dono" role="status" hidden><strong>Mensagem do dono</strong><p id="donot"></p></aside>
 <section class="hero"><h1 id="t">Galeria</h1><span class="count" id="cnt" hidden></span></section>
 <main id="m"></main>
@@ -262,6 +267,15 @@ const lvId=()=>data.linkvertise_id, horas=()=>data.validade_horas??0; // 0 = par
 const total=p=>p.anuncios??1;
 const lerLS=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(_){return{}}};
 const gravaLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}};
+const NS='gal_nospoiler',nsBtn=$('#ns');
+const nsAplica=on=>{document.body.classList.toggle('nospoiler',on);nsBtn.setAttribute('aria-pressed',on);nsBtn.textContent=on?'🙈 Sem spoiler: ligado':'🙈 Sem spoiler'};
+nsAplica(!!lerLS(NS).on);
+nsBtn.onclick=()=>{const on=!document.body.classList.contains('nospoiler');gravaLS(NS,{on});nsAplica(on)};
+const tmBtn=$('#tm'),sysClaro=matchMedia('(prefers-color-scheme:light)');
+const temaAtual=()=>document.documentElement.dataset.theme||(sysClaro.matches?'light':'dark');
+const tmPinta=()=>{const c=temaAtual()==='light';tmBtn.textContent=c?'🌙 Escuro':'☀️ Claro'};
+tmBtn.onclick=()=>{const t=temaAtual()==='light'?'dark':'light';document.documentElement.dataset.theme=t;try{localStorage.setItem('gal_tema',t)}catch(_){}tmPinta()};
+sysClaro.addEventListener('change',tmPinta);tmPinta();
 const VIP='gal_vip';
 const vip=()=>(lerLS(VIP).ate||0)>Date.now();
 async function validaVip(codigo){
@@ -346,9 +360,8 @@ function home(){
     g.append(b)});
   m.append(g);
   m.insertAdjacentHTML('beforeend','<p class="empty" id="nada" style="display:none">Nenhuma pasta encontrada.</p>');
-  m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>🎵 Siga o nosso TikTok</strong><span>@nessemundopt · novidades e pastas novas</span></div><a href="https://www.tiktok.com/@nessemundopt" target="_blank" rel="noopener">Seguir no TikTok</a></aside>');
   m.insertAdjacentHTML('beforeend','<aside class="ganhar"><div><strong>Quer ganhar dinheiro com links?</strong><span>Crie os seus links, partilhe e comece a ganhar com o Linkvertise.</span></div><a href="https://linkvertise.com/?affiliate_id=3040044" target="_blank" rel="noopener sponsored">Comece agora</a><small>Link de afiliado</small></aside>');
-  pintaDesb();pintaVotos();aplicaBusca()}
+  pintaDesb();aplicaBusca()}
 /* ---- likes e dislikes (só em pastas desbloqueadas) ---- */
 const VOT='gal_votos',VID='gal_vid';
 function votanteId(){let id='';try{id=localStorage.getItem(VID)||'';if(!id){id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(VID,id)}}catch(_){}return id}
@@ -361,12 +374,12 @@ function barraVotos(p){
       if(ocupado||!livre(p))return;const id=votanteId();if(!id)return;
       ocupado=true;votou=true;const novo=meu===v?0:v;
       try{const r=await fetch(u+'/api/voto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pasta:p.nome,id,v:novo})});
-        if(r.ok){n=await r.json();VOTOS[p.nome]=n;meu=novo;const g=lerLS(VOT);g[p.nome]=meu;gravaLS(VOT,g);pinta()}}catch(_){}
+        if(r.ok){n=await r.json();meu=novo;const g=lerLS(VOT);g[p.nome]=meu;gravaLS(VOT,g);pinta()}}catch(_){}
       ocupado=false};
     d.append(b);return{b,v,ic,k}});
   const pinta=()=>bs.forEach(({b,v,ic,k})=>{b.textContent=ic+' '+n[k];b.classList.toggle('on',meu===v);b.setAttribute('aria-pressed',meu===v)});
   pinta();
-  fetch(u+'/api/votos').then(r=>r.json()).then(r=>{if(!votou&&r.pastas){VOTOS=r.pastas;if(r.pastas[p.nome]){n=r.pastas[p.nome];pinta()}}}).catch(()=>{});
+  fetch(u+'/api/votos').then(r=>r.json()).then(r=>{if(!votou&&r.pastas&&r.pastas[p.nome]){n=r.pastas[p.nome];pinta()}}).catch(()=>{});
   return d}
 function folder(p){
   cur=p;$('#back').hidden=false;m.innerHTML='';
@@ -444,19 +457,8 @@ function pintaDesb(){ // mostra "N desbloqueios" nas pastas que já foram desblo
   document.querySelectorAll('.stack[data-n]').forEach(b=>{
     const n=DESB[b.dataset.n]||0;let e=b.querySelector('small');
     if(!n){if(e)e.remove();return}
-    if(!e){e=document.createElement('small');const vt=b.querySelector('.vt');vt?vt.before(e):b.append(e)}
+    if(!e){e=document.createElement('small');b.append(e)}
     e.textContent='🔓 '+n.toLocaleString('pt-BR')+(n===1?' desbloqueio':' desbloqueios')})}
-let VOTOS={}; // classificação de todas as pastas: { nome: {likes, dislikes} }
-function pintaVotos(){ // mostra "👍 N · 👎 N" no cartão de cada pasta que já tenha votos
-  document.querySelectorAll('.stack[data-n]').forEach(b=>{
-    const v=VOTOS[b.dataset.n],t=v?(v.likes||0)+(v.dislikes||0):0;let e=b.querySelector('.vt');
-    if(!t){if(e)e.remove();return}
-    if(!e){e=document.createElement('i');e.className='vt';b.append(e)}
-    e.textContent='👍 '+(v.likes||0).toLocaleString('pt-BR')+' · 👎 '+(v.dislikes||0).toLocaleString('pt-BR');
-    e.title=(v.likes||0)+' gostos e '+(v.dislikes||0)+' não gostos'})}
-function votosHome(){
-  const u=(data.contador_url||'').replace(/\/$/,'');
-  fetch(u+'/api/votos').then(r=>r.json()).then(r=>{if(r&&r.pastas){VOTOS=r.pastas;pintaVotos()}}).catch(()=>{})}
 function desbloqueios(){
   const u=(data.contador_url||'').replace(/\/$/,'');
   fetch(u+'/api/desbloqueios').then(r=>r.json()).then(d=>{if(!d||!d.pastas)return;
@@ -562,7 +564,7 @@ async function avisoDono(){
     if(d.texto&&d.restaMs&&d.restaMs<864e5)donoT=setTimeout(()=>{el.hidden=true},d.restaMs)}catch(_){}}
 setInterval(()=>{if(!document.hidden)avisoDono()},60000);
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
-  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();votosHome();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
+  m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;visitas();desbloqueios();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
 </script>
 </body>
 </html>
