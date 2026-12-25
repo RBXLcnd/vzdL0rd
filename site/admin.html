@@ -84,12 +84,12 @@ function wm(c){const x=c.getContext('2d'),w=c.width,h=c.height,L=Math.max(w,h),f
   const f2=Math.max(24,L/12|0);x.font='bold '+f2+'px Arial,sans-serif';x.textBaseline='alphabetic';
   const X=w-x.measureText(T).width-L/40,Y=h-L/30;x.fillStyle='rgba(0,0,0,.43)';x.fillText(T,X+2,Y+2);x.fillStyle='rgba(255,255,255,.6)';x.fillText(T,X,Y)}
 const jpg=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.88));
-async function foto(f){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');
-  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);wm(c);return jpg(c)}
-const capa=f=>new Promise((ok,no)=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(f);
+async function foto(f,sm){const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);if(!sm)wm(c);return jpg(c)}
+const capa=(f,sm)=>new Promise((ok,no)=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(f);
   v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};v.onerror=()=>no(new Error('Não consegui ler o vídeo '+f.name));
   v.onseeked=()=>{const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=v.videoWidth*s;c.height=v.videoHeight*s;
-    c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);wm(c);jpg(c).then(ok)}});
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);URL.revokeObjectURL(v.src);if(!sm)wm(c);jpg(c).then(ok)}});
 const slug=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'pasta';
 const putRaiz=(path,b64,msg,onp)=>new Promise((ok,no)=>{ // fora da pasta site/; onp(0..1) = progresso real do envio
   const x=new XMLHttpRequest();x.open('PUT','https://api.github.com/repos/'+cfg.repo+'/contents/'+path);
@@ -120,23 +120,29 @@ const subirR2=(url,f,tipo,onp)=>new Promise((ok,no)=>{const x=new XMLHttpRequest
   x.onerror=()=>no(new Error('Falhou a ligação ao R2. Confirma as regras CORS do bucket e a tua ligação.'));
   x.send(f)});
 const delVid=async it=>{if(it.r2){try{await tkApi('/video?k='+encodeURIComponent(it.r2),{method:'DELETE'})}catch(_){}}else if(it.src)await delFile(it.src);if(it.capa)await delFile(it.capa)};
-async function enviar(i,files){
+async function enviar(i,files,opc={}){
+  const sm=!!opc.semMarca; // "já tem marca de água": não marcar por cima
   if(UP.on)return say('Já há um envio em curso. Espera que termine.');
   const p=g.pastas[i],dir='media/'+slug(p.nome);let n=0,mudou=false,fila=0,erro='';
   UP.on=true;UP.total=files.reduce((s,f)=>s+Math.max(f.size,1),0);UP.feito=0;upPinta('A preparar o envio…',0);
   try{
-    if(files.some(f=>f.type.startsWith('video/')&&f.size<=LIM_FILA)){const q=await tkApi('/fila');if(!q.configurada)throw new Error('A fila de vídeos ainda não está configurada no Render (faltam GITHUB_TOKEN e GITHUB_REPO).')} // confirma antes de enviar
+    if(!sm&&files.some(f=>f.type.startsWith('video/')&&f.size<=LIM_FILA)){const q=await tkApi('/fila');if(!q.configurada)throw new Error('A fila de vídeos ainda não está configurada no Render (faltam GITHUB_TOKEN e GITHUB_REPO).')} // confirma antes de enviar
     for(const f of files){n++;const base=UP.feito,tam=Math.max(f.size,1),id=Date.now().toString(36)+n;
       const prog=(fr,t)=>upPinta('A enviar '+n+' de '+files.length+': '+f.name+(t?' ('+t+')':''),(base+fr*tam)/UP.total);
       prog(0,'a preparar');
-      if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg',b=await toB64(await foto(f));prog(.4);await put(s,b,'Adicionar foto');p.itens.push({tipo:'foto',src:s});mudou=true}
+      if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg',b=await toB64(await foto(f,sm));prog(.4);await put(s,b,'Adicionar foto');p.itens.push({tipo:'foto',src:s});mudou=true}
       else if(f.type.startsWith('video/')&&f.size>LIM_FILA){ // vídeo grande (até 1,5 GB): vai direto para o Cloudflare R2 (sem passar pela fila da marca de água)
         if(f.size>1.6*1024**3)throw new Error(f.name+' tem mais de 1,5 GB.');
         const c=dir+'/'+id+'-capa.jpg';
-        await put(c,await toB64(await capa(f)),'Adicionar capa');prog(.02);
+        await put(c,await toB64(await capa(f,sm)),'Adicionar capa');prog(.02);
         const u=await tkApi('/upload-url',{method:'POST',body:JSON.stringify({pasta:p.nome,tipo:f.type,tamanho:f.size})});
         await subirR2(u.url,f,u.tipo,pc=>prog(.02+pc/100*.95,pc+'%'));
-        p.itens.push({tipo:'video',r2:u.key,capa:c,mime:u.tipo,tamanho:f.size});mudou=true}
+        p.itens.push({tipo:'video',r2:u.key,capa:c,mime:u.tipo,tamanho:f.size,...(sm?{marcado:true}:{})});mudou=true}
+      else if(f.type.startsWith('video/')&&sm){ // vídeo que já traz marca de água: publica direto, sem passar pela fila
+        const s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg';
+        await put(c,await toB64(await capa(f,true)),'Adicionar capa');prog(.02);
+        await putRaiz('site/'+s,await toB64(f),'Adicionar vídeo (já com marca de água)',fr=>prog(.02+fr*.95));
+        p.itens.push({tipo:'video',src:s,capa:c,mime:f.type==='video/quicktime'?'video/mp4':f.type,marcado:true});mudou=true}
       else if(f.type.startsWith('video/')){
         const ext=((f.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||'mp4').toLowerCase(),s=dir+'/'+id+'.dat',c=dir+'/'+id+'-capa.jpg',orig='pendentes/'+id+'.'+ext;
         await put(c,await toB64(await capa(f)),'Adicionar capa');prog(.02);
@@ -175,8 +181,8 @@ async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.
     FQ.feitos=r.feitos}catch(x){FQ.ativa=false;e.textContent='Fila: '+x.message}}
 function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:10000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
   $('#fqa').onclick=async()=>{
-    const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src).map(i=>i.src));
-    const r2=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.r2).map(i=>({key:i.r2,pasta:p.nome})));
+    const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src&&!i.marcado).map(i=>i.src));
+    const r2=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.r2&&!i.marcado).map(i=>({key:i.r2,pasta:p.nome})));
     const total=v.length+r2.length;
     if(!total)return say('Não há vídeos publicados.');
     if(!confirm('Pôr a marca de água nos '+total+' vídeo(s) já publicados?\\n\\n'+v.length+' vídeo(s) no GitHub e '+r2.length+' vídeo(s) no Cloudflare R2.\\n\\nOs que já têm marca de água são detetados pelo servidor. O servidor trata de um de cada vez, em segundo plano.'))return;
@@ -267,7 +273,7 @@ async function avEstado(){
 // ---- preview de vídeos: os primeiros 5 segundos, sem som, para saber qual é qual ----
 const PV_SEG=5;let PV=null;
 function itemHtml(it,i,k){
-  const nome=esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'');
+  const nome=esc((it.src||it.r2).split('/').pop())+(it.tamanho?' · '+(it.tamanho/1048576).toFixed(0)+' MB':'')+(it.marcado?' · já marcado':'');
   const fr=k?'<button class="s" data-fr="'+i+','+k+'">⭐ Pôr à frente</button>':'<span class="mut">⭐ À frente</span>';
   if(it.tipo!=='video')return '<div class="it"><span>🖼 '+nome+'</span><span class="ita">'+fr+'<button class="s" data-x="'+i+','+k+'">Apagar</button></span></div>';
   const th=it.capa?'<img class="vth" loading="lazy" alt="" src="/thumb?src='+encodeURIComponent(it.capa)+'&w=320" data-c="/'+esc(encodeURI(it.capa))+'">':'<span class="vth"></span>';
@@ -312,7 +318,7 @@ function ligaPreviews(){
     else im.style.visibility='hidden'})}
 function draw(){pvFechar();initAv();initTk();app.innerHTML='<div class="box"><h2>Fila de vídeos</h2><div class="mut" id="fq">A ver…</div><div class="row"><button class="s" id="fqa">Marcar vídeos já publicados</button><button class="s" id="fqr" style="display:none">Repetir os que falharam</button></div></div>'+'<div class="box"><h2>Estatísticas</h2><div class="row"><span id="sts">A carregar…</span><button class="s" id="sr">Atualizar</button></div></div>'+'<div class="box"><h2>Tags</h2><div class="row"><input id="tn" placeholder="Nova tag" maxlength="30"><button id="tb">Criar tag</button></div>'+g.tags_disponiveis.map((t,k)=>'<div class="it"><span>'+esc(t)+' <span class="mut">· '+g.pastas.filter(p=>(p.tags||[]).includes(t)).length+' pastas</span></span><button class="s" data-rt="'+k+'">Apagar</button></div>').join('')+'<span class="mut">As tags criadas aqui aparecem como botões em cada pasta.</span></div>'+'<div class="box"><h2>Nova pasta</h2><div class="row"><input id="nn" placeholder="Nome da pasta"><input id="na" type="number" min="0" value="1" style="width:5rem" title="Anúncios"><button id="nb">Criar</button></div><div class="row" style="margin-top:.5rem"><label class="mut">Tags</label>'+chips(NT,'nt')+'</div><span class="mut">Número = anúncios do Linkvertise (0 = livre).</span></div>'+
   g.pastas.map((p,i)=>'<div class="box"><h2>'+esc(p.nome)+' <span class="mut" style="font-size:.85rem;font-weight:400">· '+contagem(p)+'</span> <span class="mut" style="font-size:.85rem;font-weight:400" data-s="'+i+'"></span></h2><div class="row"><label class="mut">Anúncios</label><input type="number" min="0" value="'+(p.anuncios??1)+'" data-a="'+i+'" style="width:5rem"><button class="s" data-d="'+i+'">Apagar pasta</button></div><div class="row"><label class="mut">Tags</label>'+chips(p.tags||[],'tg',i)+'</div>'+
-  '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div>'+
+  '<div class="row"><input type="file" multiple accept="image/*,video/*" data-f="'+i+'"><button data-u="'+i+'">Enviar</button></div><label class="mut" style="display:flex;gap:.5rem;align-items:center;margin:.2rem 0"><input type="checkbox" data-sm="'+i+'" style="width:auto;padding:0;accent-color:var(--acc)"> Já tem marca de água (não marcar por cima)</label>'+
   p.itens.map((it,k)=>itemHtml(it,i,k)).join('')+'</div>').join('')+
   '<p class="mut">'+esc(cfg.repo)+' · <button class="s" id="out">Terminar sessão</button></p>';
   $('#nb').onclick=async()=>{const n=$('#nn').value.trim();if(!n||g.pastas.some(p=>p.nome===n))return say('Nome vazio ou repetido.');g.pastas.push({nome:n,anuncios:+$('#na').value,criada:new Date().toISOString(),tags:g.tags_disponiveis.filter(t=>NT.includes(t)),itens:[]});NT=[];draw();await saveG()};
@@ -324,7 +330,7 @@ function draw(){pvFechar();initAv();initTk();app.innerHTML='<div class="box"><h2
   app.querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{const t=g.tags_disponiveis[b.dataset.nt];NT=NT.includes(t)?NT.filter(x=>x!==t):[...NT,t];b.classList.toggle('on')});
   app.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{const[i,k]=b.dataset.tg.split(',').map(Number),p=g.pastas[i],t=g.tags_disponiveis[k],s=new Set(p.tags||[]);s.has(t)?s.delete(t):s.add(t);p.tags=g.tags_disponiveis.filter(x=>s.has(x));b.classList.toggle('on');later()});
   app.querySelectorAll('[data-a]').forEach(e=>e.onchange=async()=>{g.pastas[e.dataset.a].anuncios=+e.value;await saveG()});
-  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f])});
+  app.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const f=app.querySelector('[data-f="'+b.dataset.u+'"]').files;if(f.length)enviar(+b.dataset.u,[...f],{semMarca:app.querySelector('[data-sm="'+b.dataset.u+'"]').checked})});
   app.querySelectorAll('[data-fr]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.fr.split(',').map(Number),it=g.pastas[i].itens.splice(k,1)[0];g.pastas[i].itens.unshift(it);draw();await saveG()});
   app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{const[i,k]=b.dataset.x.split(',').map(Number),it=g.pastas[i].itens[k];if(!confirm('Apagar este ficheiro?'))return;
     g.pastas[i].itens.splice(k,1);draw();await saveG();await delVid(it)});
