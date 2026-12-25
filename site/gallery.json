@@ -194,8 +194,15 @@
       "itens": [
         {
           "tipo": "video",
-          "src": "media/boca-de-09/my351l342.dat",
-          "capa": "media/boca-de-09/my351l342-capa.jpg",
+          "src": "media/boca-de-09/my352d8w1.dat",
+          "capa": "media/boca-de-09/my352d8w1-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        },
+        {
+          "tipo": "video",
+          "src": "media/boca-de-09/my352g4r2.dat",
+          "capa": "media/boca-de-09/my352g4r2-capa.jpg",
           "mime": "video/mp4",
           "marcado": true
         }
