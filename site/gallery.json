@@ -462,6 +462,12 @@
         {
           "tipo": "foto",
           "src": "media/md-julie/my4s36bq1.jpg"
+        },
+        {
+          "tipo": "video",
+          "src": "media/md-julie/my4s8uaq1.dat",
+          "capa": "media/md-julie/my4s8uaq1-capa.jpg",
+          "mime": "video/mp4"
         }
       ]
     }
