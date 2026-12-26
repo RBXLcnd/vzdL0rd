@@ -408,7 +408,22 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/giozinho/my4jqemu1.dat",
+          "capa": "media/giozinho/my4jqemu1-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        },
+        {
+          "tipo": "video",
+          "src": "media/giozinho/my4jqgxe2.dat",
+          "capa": "media/giozinho/my4jqgxe2-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        }
+      ]
     },
     {
       "nome": "Surfista",
