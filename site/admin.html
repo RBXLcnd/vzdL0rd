@@ -38,6 +38,13 @@ textarea{resize:vertical}
 #fqb{margin:.6rem 0 .3rem}
 .upw[data-e=ind] .upbar i{width:100%!important;animation:upind 1.3s ease-in-out infinite}
 @keyframes upind{50%{opacity:.35}}
+.tkt{display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 .6rem}
+.tkt button{background:none;color:var(--fg);border:1px solid var(--mut)}
+.tkt button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.tkp{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tkr.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.tkbar{position:sticky;top:0;z-index:2;background:var(--card);padding:.4rem 0;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+.tkbar button{padding:.3rem .7rem}
 </style></head><body>
 <h1>Admin</h1><div id="upb" class="upw" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upt"><span class="upl"></span><span class="upp"></span></div><div class="upbar"><i></i></div></div><div id="avw"></div><div id="tkw"></div><div id="app"></div><div id="st" role="status"></div>
 <script>
@@ -208,32 +215,81 @@ let TKid=null,tkInit=false,tkN=-1,tkTok=0;
 const hhmm=t=>new Date(t).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const tkPw=ask=>PW||sessionStorage.getItem('adm_pw')||(ask?(prompt('Código de admin (para ver os tickets):')||''):'');
 const tkErr=t=>{const e=$('#tkerr');if(e)e.textContent=t||''};
-async function tkApi(path,o={}){
+async function tkApi(path,o={},tent=0){
   const pw=tkPw(true);if(!pw)throw new Error('Sem código');
   const r=await fetch('/api/admin'+path,{...o,headers:{'Content-Type':'application/json','x-admin':pw}});
+  if(r.status===429&&tent<2){await new Promise(ok=>setTimeout(ok,2500*(tent+1)));return tkApi(path,o,tent+1)} // "demasiados pedidos": espera e tenta de novo
   const j=await r.json().catch(()=>({}));
   if(r.status===401){sessionStorage.removeItem('adm_pw');PW='';throw new Error('Código errado')}
   if(!r.ok)throw new Error(j.erro||'Falhou');
   PW=pw;sessionStorage.setItem('adm_pw',pw);return j}
+const TKF={estado:'porresponder',q:'',n:40,sel:new Set(),cont:null,total:0,itens:[]};
+let tkSom=localStorage.getItem('tk_som')==='1',tkUlt=null,tkQT=null;
+const tkRel=t=>{const s=(Date.now()-new Date(t))/1000;return s<60?'agora':s<3600?'há '+Math.floor(s/60)+' min':s<86400?'há '+Math.floor(s/3600)+' h':'há '+Math.floor(s/86400)+' d'};
+const bip=()=>{try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.setValueAtTime(.12,c.currentTime);o.start();o.stop(c.currentTime+.18)}catch(_){}};
+const RR_PADRAO=['Olá! Já estamos a ver isto e voltamos a falar contigo em breve.','Obrigado pela mensagem! Podes enviar mais detalhes ou uma captura de ecrã?','Já está resolvido. Se precisares de mais alguma coisa, abre um novo ticket.'];
+const rrLer=()=>{try{const x=JSON.parse(localStorage.getItem('tk_rr'));return Array.isArray(x)?x:RR_PADRAO}catch(_){return RR_PADRAO}};
+const rrGravar=l=>{try{localStorage.setItem('tk_rr',JSON.stringify(l.slice(0,30)))}catch(_){}};
+function tkCont(c){ // contagens: título da página, tabs e aviso sonoro
+  if(!c)return;TKF.cont=c;document.title=(c.porResponder?'('+c.porResponder+') ':'')+'Admin';
+  if(tkUlt!==null&&c.porResponder>tkUlt&&tkSom)bip();tkUlt=c.porResponder;
+  document.querySelectorAll('[data-tab]').forEach(b=>{const n=b.dataset.tab==='porresponder'?c.porResponder:b.dataset.tab==='abertos'?c.abertos:b.dataset.tab==='fechados'?c.fechados:null;b.textContent=b.dataset.nome+(n===null?'':' ('+n+')')})}
+async function tkContagens(){try{tkCont(await tkApi('/tickets/contagens'))}catch(_){}}
 function initTk(){
   if(tkInit)return;tkInit=true;$('#tkw').className='box';tkLista(false);
-  setInterval(()=>{if(document.hidden||!tkPw(false))return;TKid?tkPull():tkLista(false)},8000)}
-async function tkLista(ask){
-  const w=$('#tkw'),my=++tkTok;TKid=null;
+  setInterval(()=>{if(document.hidden||!tkPw(false))return;if(TKid)tkPull();else if(!TKF.sel.size)tkCarrega()},15000);
+  setInterval(()=>{if(tkPw(false))tkContagens()},45000)}
+const tkLinha=t=>'<div class="it tkr'+(TKF.sel.has(t.id)?' sel':'')+'" data-tk="'+esc(t.id)+'"><input type="checkbox" data-c="'+esc(t.id)+'"'+(TKF.sel.has(t.id)?' checked':'')+' style="width:auto;padding:0;margin-right:.6rem;accent-color:var(--acc)"><span style="flex:1;min-width:0"><b>'+esc(t.assunto)+'</b> <span class="mut">· '+esc(t.nome||'Anónimo')+' · '+tkRel(t.atualizado)+'</span><span class="mut tkp">'+(t.ultima?(t.ultima.de==='admin'?'Tu: ':'')+esc(t.ultima.texto):'')+'</span></span>'+(t.estado==='fechado'?'<span class="bdg" style="background:var(--mut)">fechado</span>':t.ultima&&t.ultima.de==='user'?'<span class="bdg">por responder</span>':'<span class="bdg" style="background:#2f9e5b">respondido</span>')+'</div>';
+function tkPintaBarra(){
+  const b=$('#tkbar');if(!b)return;const n=TKF.sel.size;b.hidden=!n;if(!n)return;
+  b.innerHTML='<b>'+n+' selecionado'+(n>1?'s':'')+'</b><button data-l="fechar">Fechar</button><button data-l="reabrir">Reabrir</button><button data-l="lido">Marcar lidos</button><button data-l="apagar">Apagar</button><button class="s" data-l="x">Limpar seleção</button>';
+  b.querySelectorAll('[data-l]').forEach(x=>x.onclick=async()=>{const ac=x.dataset.l;if(ac==='x'){TKF.sel.clear();tkDesenha();return}
+    if(ac==='apagar'&&!confirm('Apagar '+n+' ticket'+(n>1?'s':'')+' e as conversas?'))return;
+    try{await tkApi('/tickets/lote',{method:'POST',body:JSON.stringify({acao:ac,ids:[...TKF.sel]})});TKF.sel.clear();await tkCarrega()}catch(e){tkErr(e.message)}})}
+function tkDesenha(){
+  const l=$('#tkl');if(!l)return;
+  l.innerHTML=TKF.itens.length?TKF.itens.map(tkLinha).join(''):'<p class="mut">'+(TKF.q?'Nenhum ticket encontrado.':TKF.estado==='porresponder'?'Nada por responder. 🎉':'Sem tickets aqui.')+'</p>';
+  l.querySelectorAll('[data-tk]').forEach(r=>r.onclick=()=>tkAbre(r.dataset.tk));
+  l.querySelectorAll('[data-c]').forEach(c=>c.onclick=e=>{e.stopPropagation();c.checked?TKF.sel.add(c.dataset.c):TKF.sel.delete(c.dataset.c);c.closest('.tkr').classList.toggle('sel',c.checked);tkPintaBarra()});
+  const m=$('#tkm2');if(m){m.hidden=TKF.itens.length>=TKF.total;m.textContent='Carregar mais ('+(TKF.total-TKF.itens.length)+')'}
+  const t=$('#tkt');if(t)t.textContent=TKF.total+' ticket'+(TKF.total===1?'':'s');tkPintaBarra()}
+async function tkCarrega(mais){
+  const my=tkTok;
+  try{const skip=mais?TKF.itens.length:0,lim=mais?40:Math.min(100,Math.max(40,TKF.n));
+    const r=await tkApi('/tickets?estado='+TKF.estado+'&q='+encodeURIComponent(TKF.q)+'&limite='+lim+'&skip='+skip);
+    if(my!==tkTok||TKid)return;
+    TKF.itens=mais?TKF.itens.concat(r.tickets):r.tickets;TKF.n=Math.max(40,TKF.itens.length);TKF.total=r.total;
+    tkDesenha();tkCont(r.contagens);tkErr('')}catch(e){if(my===tkTok)tkErr(e.message)}}
+function tkLista(ask){
+  const w=$('#tkw');++tkTok;TKid=null;
   if(!tkPw(ask)){w.innerHTML='<h2>Tickets</h2><div class="row"><button id="tko">Abrir tickets</button></div>';$('#tko').onclick=()=>tkLista(true);return}
-  try{const l=await tkApi('/tickets');if(my!==tkTok)return;
-    const nao=l.filter(t=>t.naoLido).length;
-    w.innerHTML='<h2>Tickets'+(nao?' <span class="bdg">'+nao+' nova'+(nao>1?'s':'')+'</span>':'')+'</h2>'+
-      (l.length?l.map(t=>'<div class="it tkr" data-tk="'+esc(t.id)+'"><span><b>'+esc(t.assunto)+'</b> <span class="mut">· '+esc(t.nome||'Anónimo')+' · '+(t.estado==='fechado'?'fechado':'aberto')+' · '+hhmm(t.atualizado)+'</span><br><span class="mut">'+(t.ultima?(t.ultima.de==='admin'?'Tu: ':'')+esc(t.ultima.texto):'')+'</span></span>'+(t.naoLido?'<span class="bdg">nova</span>':'')+'</div>').join(''):'<p class="mut">Ainda não há tickets.</p>');
-    w.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>tkAbre(b.dataset.tk))
-  }catch(e){if(my!==tkTok)return;w.innerHTML='<h2>Tickets</h2><p class="mut">'+esc(e.message)+'</p><div class="row"><button id="tko">Tentar de novo</button></div>';$('#tko').onclick=()=>tkLista(true)}}
+  const tab=(k,n)=>'<button data-tab="'+k+'" data-nome="'+n+'" class="'+(TKF.estado===k?'on':'')+'">'+n+'</button>';
+  w.innerHTML='<h2>Tickets <span class="mut" id="tkt" style="font-size:.85rem;font-weight:400"></span></h2><div class="tkt">'+tab('porresponder','Por responder')+tab('abertos','Abertos')+tab('fechados','Fechados')+tab('todos','Todos')+'</div>'+
+    '<div class="row"><input id="tkq" type="search" placeholder="Pesquisar (assunto, nome ou mensagem)…" value="'+esc(TKF.q)+'" style="flex:1;min-width:12rem"><label class="mut" style="display:flex;gap:.3rem;align-items:center"><input type="checkbox" id="tks2"'+(tkSom?' checked':'')+' style="width:auto;padding:0;accent-color:var(--acc)">Som</label>'+(TKF.estado==='fechados'?'<button class="s" id="tkcl">Limpar antigos…</button>':'')+'</div>'+
+    '<div class="tkbar" id="tkbar" hidden></div><div id="tkl"><p class="mut">A carregar…</p></div><div class="row"><button class="s" id="tkm2" hidden></button></div><div class="mut" id="tkerr"></div>';
+  w.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TKF.estado=b.dataset.tab;TKF.n=40;TKF.sel.clear();tkLista(false)});
+  $('#tkq').oninput=e=>{clearTimeout(tkQT);tkQT=setTimeout(()=>{TKF.q=e.target.value.trim();TKF.n=40;TKF.sel.clear();tkCarrega()},350)};
+  $('#tks2').onchange=e=>{tkSom=e.target.checked;localStorage.setItem('tk_som',tkSom?'1':'0');if(tkSom)bip()};
+  $('#tkm2').onclick=()=>tkCarrega(true);
+  const cl=$('#tkcl');if(cl)cl.onclick=async()=>{const d=prompt('Apagar tickets fechados há mais de quantos dias?','30');if(!d)return;try{const r=await tkApi('/tickets/lote',{method:'POST',body:JSON.stringify({acao:'limpar',dias:+d})});tkErr(r.apagados+' ticket(s) apagado(s).');tkCarrega()}catch(e){tkErr(e.message)}};
+  if(TKF.cont)tkCont(TKF.cont);
+  tkCarrega()}
+async function tkProximo(){ // abre o ticket que espera há mais tempo por resposta (diferente do atual)
+  try{const r=await tkApi('/tickets?estado=porresponder&limite=3');const p=r.tickets.find(t=>t.id!==TKid);tkCont(r.contagens);if(p)tkAbre(p.id);else{TKF.estado='porresponder';tkLista(false)}}catch(e){tkErr(e.message)}}
 function tkAbre(id){
-  const w=$('#tkw');++tkTok;TKid=id;tkN=-1;
-  w.innerHTML='<div class="row"><button class="s" id="tkb">‹ Voltar</button><h2 id="tkh" style="margin:0;flex:1"></h2><button class="s" id="tke"></button><button class="s" id="tkd">Apagar</button></div><div id="tkm" class="tkm"></div><div class="mut" id="tkerr"></div><div class="row"><textarea id="tki" rows="2" maxlength="2000" placeholder="Responder… (Enter envia, Shift+Enter muda de linha)" style="flex:1;min-width:12rem"></textarea><button id="tks">Enviar</button></div>';
+  const w=$('#tkw');++tkTok;TKid=id;tkN=-1;const rr=rrLer();
+  w.innerHTML='<div class="row"><button class="s" id="tkb">‹ Voltar</button><h2 id="tkh" style="margin:0;flex:1"></h2><button class="s" id="tke"></button><button class="s" id="tkd">Apagar</button></div><div id="tkm" class="tkm"></div><div class="mut" id="tkerr"></div>'+
+    '<div class="row"><select id="tkrr" style="flex:1;min-width:10rem"><option value="">Respostas rápidas…</option>'+rr.map((x,k)=>'<option value="'+k+'">'+esc(x.length>60?x.slice(0,60)+'…':x)+'</option>').join('')+'</select><button class="s" id="tkrg" title="Guardar o texto escrito como resposta rápida">+ Guardar</button><button class="s" id="tkrx" title="Apagar a resposta rápida selecionada">Apagar</button></div>'+
+    '<div class="row"><textarea id="tki" rows="3" maxlength="2000" placeholder="Responder… (Enter envia, Shift+Enter muda de linha)" style="flex:1;min-width:12rem"></textarea></div>'+
+    '<div class="row"><button id="tks">Enviar</button><button id="tksf">Enviar e fechar</button><button class="s" id="tkn">Próximo por responder ›</button><label class="mut" style="display:flex;gap:.3rem;align-items:center"><input type="checkbox" id="tka" style="width:auto;padding:0;accent-color:var(--acc)"'+(localStorage.getItem('tk_auto')==='1'?' checked':'')+'>Ir para o seguinte depois de enviar</label></div>';
   $('#tkb').onclick=()=>tkLista(true);
-  $('#tks').onclick=tkEnvia;
-  $('#tki').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();tkEnvia()}};
-  $('#tke').onclick=async()=>{try{await tkApi('/tickets/'+id+'/estado',{method:'POST',body:JSON.stringify({estado:$('#tke').dataset.e==='aberto'?'fechado':'aberto'})});tkN=-1;tkPull()}catch(e){tkErr(e.message)}};
+  $('#tks').onclick=()=>tkEnvia(false);$('#tksf').onclick=()=>tkEnvia(true);$('#tkn').onclick=tkProximo;
+  $('#tka').onchange=e=>localStorage.setItem('tk_auto',e.target.checked?'1':'0');
+  $('#tki').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();tkEnvia(false)}};
+  $('#tkrr').onchange=e=>{const t=rrLer()[+e.target.value];if(t!==undefined){const i=$('#tki');i.value=(i.value?i.value+'\n':'')+t;i.focus()}e.target.value=''};
+  $('#tkrg').onclick=()=>{const t=$('#tki').value.trim();if(!t)return tkErr('Escreve primeiro o texto que queres guardar.');const l=rrLer();if(!l.includes(t))l.unshift(t);rrGravar(l);tkAbre(id)};
+  $('#tkrx').onclick=()=>{const k=$('#tkrr').value;if(k==='')return tkErr('Escolhe primeiro a resposta rápida a apagar.');const l=rrLer();l.splice(+k,1);rrGravar(l);tkAbre(id)};
+  $('#tke').onclick=async()=>{try{await tkApi('/tickets/'+id+'/estado',{method:'POST',body:JSON.stringify({estado:$('#tke').dataset.e==='aberto'?'fechado':'aberto'})});tkN=-1;tkPull();tkContagens()}catch(e){tkErr(e.message)}};
   $('#tkd').onclick=async()=>{if(!confirm('Apagar este ticket e a conversa toda?'))return;try{await tkApi('/tickets/'+id,{method:'DELETE'});tkLista(true)}catch(e){tkErr(e.message)}};
   tkPull()}
 async function tkPull(){
@@ -248,10 +304,12 @@ async function tkPull(){
         const s=document.createElement('small');s.textContent=(m.de==='admin'?'Tu':'Visitante')+' · '+hhmm(m.t);d.append(s);mb.append(d)});
       if(fim)mb.scrollTop=mb.scrollHeight}
     tkErr('')}catch(e){tkErr(e.message)}}
-async function tkEnvia(){
+async function tkEnvia(fechar){
   const i=$('#tki'),texto=i.value.trim();if(!texto||!TKid)return;i.disabled=true;tkErr('');
-  try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto})});i.value='';tkN=-1;await tkPull()}catch(e){tkErr(e.message)}
-  i.disabled=false;i.focus()}
+  try{await tkApi('/tickets/'+TKid+'/msg',{method:'POST',body:JSON.stringify({texto,fechar:!!fechar})});i.value='';tkN=-1;
+    if(fechar||$('#tka').checked){await tkProximo();return}
+    await tkPull();tkContagens()}catch(e){tkErr(e.message)}
+  const j=$('#tki');if(j){j.disabled=false;j.focus()}}
 /* ---- Mensagem do dono ---- */
 let avInit=false;
 function initAv(){
