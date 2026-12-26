@@ -380,6 +380,15 @@
         "Homem"
       ],
       "itens": []
+    },
+    {
+      "nome": "Surfista",
+      "anuncios": 1,
+      "criada": "2026-12-26T12:50:58.419Z",
+      "tags": [
+        "Homem"
+      ],
+      "itens": []
     }
   ],
   "tags_disponiveis": [
