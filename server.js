@@ -21,6 +21,7 @@ app.use(compression({ filter: (req, res) => /^\/media\//.test(req.path) ? false 
 // Limite simples por IP nos contadores: 60 pedidos por minuto (só em /api)
 const lim = new Map();
 app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/admin/')) return next(); // painel admin: exige código (soAdmin) e tem o seu próprio limite de tentativas
   const ip = req.ip, agora = Date.now();
   let e = lim.get(ip);
   if (!e || agora - e.t > 60000) e = { n: 0, t: agora };
@@ -167,6 +168,7 @@ const Ticket = mongoose.model('Ticket', new mongoose.Schema({
   estado: { type: String, enum: ['aberto', 'fechado'], default: 'aberto' },
   naoLidoAdmin: { type: Boolean, default: true },
   naoLidoUser: { type: Boolean, default: false },
+  ultimaDe: { type: String, enum: ['user', 'admin'], default: 'user' }, // quem escreveu a última mensagem
   mensagens: [{ _id: false, de: String, texto: String, t: { type: Date, default: Date.now } }],
 }, { timestamps: { createdAt: 'criado', updatedAt: 'atualizado' }, versionKey: false }));
 
@@ -201,7 +203,7 @@ app.post('/api/tickets', async (req, res) => {
     const assunto = limpa(b.assunto, 80), nome = limpa(b.nome, 40), texto = limpa(b.texto, 2000);
     if (!assunto || !texto) return res.status(400).json({ erro: 'Preencha o assunto e a mensagem' });
     const token = crypto.randomBytes(24).toString('hex');
-    const t = await Ticket.create({ tokenHash: sha(token), assunto, nome, mensagens: [{ de: 'user', texto }] });
+    const t = await Ticket.create({ tokenHash: sha(token), assunto, nome, ultimaDe: 'user', mensagens: [{ de: 'user', texto }] });
     e.n++; criacoes.set(ip, e);
     res.json({ id: String(t._id), token });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
@@ -240,7 +242,7 @@ app.post('/api/tickets/:id/msg', async (req, res) => {
     if (!texto) return res.status(400).json({ erro: 'Mensagem vazia' });
     const r = await Ticket.findOneAndUpdate(
       { _id: t._id, estado: 'aberto', ['mensagens.' + (MAX_MSGS - 1)]: { $exists: false } },
-      { $push: { mensagens: { de: 'user', texto, t: new Date() } }, $set: { naoLidoAdmin: true } },
+      { $push: { mensagens: { de: 'user', texto, t: new Date() } }, $set: { naoLidoAdmin: true, ultimaDe: 'user' } },
       { new: true }).lean();
     if (!r) return res.status(409).json({ erro: 'Não foi possível enviar (ticket fechado ou com demasiadas mensagens)' });
     res.json({ ok: true });
@@ -259,12 +261,64 @@ function soAdmin(req, res, next) {
   falhas.delete(ip); darAcesso(req, res, '*admin'); next();
 }
 
-app.get('/api/admin/tickets', soAdmin, async (_req, res) => {
+// ----- Tickets (admin): filtros, pesquisa, contagens e ações em lote -----
+const escRe = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let backfillFeito = false;
+async function backfillUltimaDe() { // tickets antigos (de antes de existir "ultimaDe"): ver quem escreveu por último
+  const l = await Ticket.find({ ultimaDe: { $exists: false } }, { mensagens: { $slice: -1 } }).limit(5000).lean();
+  for (const t of l) { const m = (t.mensagens || [])[0]; await Ticket.updateOne({ _id: t._id }, { $set: { ultimaDe: m && m.de === 'admin' ? 'admin' : 'user' } }, SEM_TS); }
+}
+const contagensTickets = async () => {
+  const [abertos, porResponder, fechados, naoLidos] = await Promise.all([
+    Ticket.countDocuments({ estado: 'aberto' }), Ticket.countDocuments({ estado: 'aberto', ultimaDe: 'user' }),
+    Ticket.countDocuments({ estado: 'fechado' }), Ticket.countDocuments({ naoLidoAdmin: true })]);
+  return { abertos, porResponder, fechados, naoLidos };
+};
+function filtroTickets(estado, q) {
+  const f = {};
+  if (estado === 'abertos') f.estado = 'aberto';
+  else if (estado === 'porresponder') { f.estado = 'aberto'; f.ultimaDe = 'user'; }
+  else if (estado === 'fechados') f.estado = 'fechado';
+  q = limpa(q, 60);
+  if (q) { const re = new RegExp(escRe(q), 'i'); f.$or = [{ assunto: re }, { nome: re }, { 'mensagens.texto': re }]; }
+  return f;
+}
+app.get('/api/admin/tickets', soAdmin, async (req, res) => {
   try {
-    const l = await Ticket.find({}, { tokenHash: 0, mensagens: { $slice: -1 } }).sort({ atualizado: -1 }).limit(200).lean();
-    res.json(l.map(t => { const m = (t.mensagens || [])[0]; return {
+    if (!backfillFeito) { backfillFeito = true; await backfillUltimaDe().catch(e => console.error(e)); }
+    const estado = ['abertos', 'porresponder', 'fechados', 'todos'].includes(req.query.estado) ? req.query.estado : 'abertos';
+    const limite = Math.min(100, Math.max(1, parseInt(req.query.limite) || 40)), skip = Math.max(0, parseInt(req.query.skip) || 0);
+    const f = filtroTickets(estado, req.query.q);
+    // "por responder": o que espera há mais tempo primeiro. "abertos": por responder primeiro. Resto: mais recentes primeiro.
+    const ord = estado === 'porresponder' ? { atualizado: 1 } : estado === 'abertos' ? { ultimaDe: -1, atualizado: -1 } : { atualizado: -1 };
+    const [l, total, contagens] = await Promise.all([
+      Ticket.find(f, { tokenHash: 0, mensagens: { $slice: -1 } }).sort(ord).skip(skip).limit(limite).lean(),
+      Ticket.countDocuments(f), contagensTickets()]);
+    res.json({ total, contagens, tickets: l.map(t => { const m = (t.mensagens || [])[0]; return {
       id: String(t._id), assunto: t.assunto, nome: t.nome, estado: t.estado, naoLido: !!t.naoLidoAdmin,
-      atualizado: t.atualizado, ultima: m ? { de: m.de, texto: String(m.texto).slice(0, 90) } : null }; }));
+      atualizado: t.atualizado, ultima: m ? { de: m.de, texto: String(m.texto).slice(0, 90) } : null }; }) });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.get('/api/admin/tickets/contagens', soAdmin, async (_req, res) => {
+  try { res.json(await contagensTickets()); } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+app.post('/api/admin/tickets/lote', soAdmin, async (req, res) => {
+  try {
+    const b = req.body || {}, acao = b.acao;
+    if (acao === 'limpar') { // apaga tickets fechados há mais de N dias
+      const dias = Math.min(3650, Math.max(1, parseInt(b.dias) || 30));
+      const r = await Ticket.deleteMany({ estado: 'fechado', atualizado: { $lt: new Date(Date.now() - dias * 864e5) } });
+      return res.json({ ok: true, apagados: r.deletedCount || 0 });
+    }
+    const ids = (Array.isArray(b.ids) ? b.ids : []).filter(idOk).slice(0, 200);
+    if (!ids.length || !['fechar', 'reabrir', 'lido', 'apagar'].includes(acao)) return res.status(400).json({ erro: 'Pedido inválido' });
+    const filtro = { _id: { $in: ids } };
+    if (acao === 'apagar') await Ticket.deleteMany(filtro);
+    else if (acao === 'lido') await Ticket.updateMany(filtro, { $set: { naoLidoAdmin: false } }, SEM_TS);
+    else await Ticket.updateMany(filtro, { $set: { estado: acao === 'fechar' ? 'fechado' : 'aberto' } });
+    res.json({ ok: true, n: ids.length });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
@@ -285,7 +339,7 @@ app.post('/api/admin/tickets/:id/msg', soAdmin, async (req, res) => {
     if (!texto) return res.status(400).json({ erro: 'Mensagem vazia' });
     const r = await Ticket.findOneAndUpdate(
       { _id: req.params.id, ['mensagens.' + (MAX_MSGS - 1)]: { $exists: false } },
-      { $push: { mensagens: { de: 'admin', texto, t: new Date() } }, $set: { naoLidoUser: true, naoLidoAdmin: false } },
+      { $push: { mensagens: { de: 'admin', texto, t: new Date() } }, $set: { naoLidoUser: true, naoLidoAdmin: false, ultimaDe: 'admin', ...(req.body && req.body.fechar ? { estado: 'fechado' } : {}) } },
       { new: true }).lean();
     if (!r) return res.status(409).json({ erro: 'Ticket não existe ou já tem o máximo de mensagens' });
     res.json({ ok: true });
