@@ -432,7 +432,23 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "foto",
+          "src": "media/surfista/my4jqvem1.jpg"
+        },
+        {
+          "tipo": "foto",
+          "src": "media/surfista/my4jqwmo2.jpg"
+        },
+        {
+          "tipo": "video",
+          "src": "media/surfista/my4jqxrh3.dat",
+          "capa": "media/surfista/my4jqxrh3-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
