@@ -458,7 +458,12 @@
         "Mulher",
         "Sexo"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "foto",
+          "src": "media/md-julie/my4s36bq1.jpg"
+        }
+      ]
     }
   ],
   "tags_disponiveis": [
