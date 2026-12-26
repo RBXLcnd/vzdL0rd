@@ -164,6 +164,17 @@
           "capa": "media/mellace/mxxfjo9a1-capa.jpg",
           "mime": "video/mp4",
           "tamanho": 24202379
+        },
+        {
+          "tipo": "foto",
+          "src": "media/mellace/my4f1r0s1.jpg"
+        },
+        {
+          "tipo": "video",
+          "src": "media/mellace/my4f1s6d2.dat",
+          "capa": "media/mellace/my4f1s6d2-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
         }
       ]
     },
