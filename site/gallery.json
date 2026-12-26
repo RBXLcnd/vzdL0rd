@@ -377,7 +377,29 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/jg-carvalhin/my4jkr6t1.dat",
+          "capa": "media/jg-carvalhin/my4jkr6t1-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        },
+        {
+          "tipo": "video",
+          "src": "media/jg-carvalhin/my4jku0n2.dat",
+          "capa": "media/jg-carvalhin/my4jku0n2-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        },
+        {
+          "tipo": "video",
+          "src": "media/jg-carvalhin/my4jkwl53.dat",
+          "capa": "media/jg-carvalhin/my4jkwl53-capa.jpg",
+          "mime": "video/mp4",
+          "marcado": true
+        }
+      ]
     },
     {
       "nome": "Giozinho",
