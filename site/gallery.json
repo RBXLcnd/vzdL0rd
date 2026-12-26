@@ -361,7 +361,14 @@
       "tags": [
         "Homem"
       ],
-      "itens": []
+      "itens": [
+        {
+          "tipo": "video",
+          "src": "media/zago/my4ffb1b1.dat",
+          "capa": "media/zago/my4ffb1b1-capa.jpg",
+          "mime": "video/mp4"
+        }
+      ]
     },
     {
       "nome": "JG Carvalhin",
