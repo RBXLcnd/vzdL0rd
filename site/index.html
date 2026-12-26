@@ -208,6 +208,11 @@ a.spp{display:inline-block;text-decoration:none}
 .ganhar a{background:var(--acc);color:var(--accfg);font-weight:700;text-decoration:none;padding:.6rem 1.2rem;border-radius:8px;transition:transform .2s,box-shadow .2s}
 .ganhar a:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.3)}
 .ganhar small{flex-basis:100%;font-size:.75rem;color:var(--mut)}
+.live{cursor:none;scrollbar-width:none}
+.live::-webkit-scrollbar{display:none}
+.live .bar button,.live .busca,.live .tags,.live .note,.live .ganhar,.live .refc,.live #sup,.live #sp,.live #refm,.live #msg,.live #tut,.live #lb{display:none!important}
+.live .stack{pointer-events:none}
+.live .stack .pile .thumb,.live .stack .pile .ph{filter:blur(var(--live-blur,16px))!important;transform:scale(1.25)!important}
 </style>
 </head>
 <body>
@@ -637,6 +642,32 @@ async function avisoDono(){
 setInterval(()=>{if(!document.hidden)avisoDono()},60000);
 fetch('gallery.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{data=d}).catch(()=>{
   m.innerHTML='<p class="empty">Não consegui ler o gallery.json. Se você abriu o arquivo diretamente, use um servidor local ou o GitHub Pages.</p>'}).finally(()=>{if(m.innerHTML===''){if(!aoVoltar())route()}else $('#t').textContent=data.titulo;refEntrada();visitas();desbloqueios();carregaVotos();if(lerLS(VIP).codigo)validaVip(lerLS(VIP).codigo);spResumo();avisoDono()});
+
+// ---- modo live: usado pela página /live (previews mais desfocadas do que o "sem spoiler" e pastas a passar sozinhas) ----
+(()=>{
+  const q=new URLSearchParams(location.search);if(!q.has('live'))return;
+  document.documentElement.classList.add('live');
+  const L={vel:q.has('v')?Math.max(0,+q.get('v')||0):45};   // pixels por segundo; 0 = parado
+  if(q.has('b'))document.documentElement.style.setProperty('--live-blur',Math.max(0,Math.min(60,+q.get('b')||16))+'px');
+  addEventListener('message',e=>{   // a página /live pode mudar a velocidade e o desfoque sem recarregar
+    if(e.origin!==location.origin||!e.data||typeof e.data!=='object')return;
+    if(typeof e.data.vel==='number')L.vel=Math.max(0,Math.min(400,e.data.vel));
+    if(typeof e.data.blur==='number')document.documentElement.style.setProperty('--live-blur',Math.max(0,Math.min(60,e.data.blur))+'px')});
+  let y=0,dir=1,pausa=2,ult=performance.now();
+  const passo=t=>{
+    const dt=Math.min(.1,(t-ult)/1000);ult=t;
+    const max=document.documentElement.scrollHeight-innerHeight;
+    if(max>20&&L.vel>0){
+      if(pausa>0)pausa-=dt;
+      else{
+        y+=dir*(dir<0?L.vel*4:L.vel)*dt;   // desce devagar, sobe depressa
+        if(y>=max){y=max;dir=-1;pausa=2.5}else if(y<=0){y=0;dir=1;pausa=2}
+      }
+      scrollTo(0,Math.round(y));
+    }
+    requestAnimationFrame(passo)};
+  requestAnimationFrame(passo);
+})();
 </script>
 </body>
 </html>

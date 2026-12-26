@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Live · vzdL0rd</title>
+<style>
+:root{--bg:#0f0d14;--card:#1b1726;--line:#2e2740;--fg:#f3f0fa;--mut:#a59fb8;--acc:#9a86ff;--accfg:#120d26;--ok:#5ee0a0}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 700px at 20% -10%,#2a2150 0,transparent 60%),radial-gradient(900px 600px at 110% 110%,#24173f 0,transparent 55%),var(--bg);color:var(--fg);font:400 1rem/1.4 "Bricolage Grotesque",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.topo{padding:clamp(.7rem,2.2vh,1.4rem) 1.2rem .2rem;text-align:center}
+.nome{font-weight:800;font-size:clamp(2rem,6.5vh,4rem);letter-spacing:.01em;line-height:1}
+.end{font-size:clamp(1.1rem,3.2vh,2rem);color:var(--acc);font-weight:700;margin-top:.25rem;overflow-wrap:anywhere}
+.pal{flex:1;min-height:0;display:flex;gap:clamp(.8rem,2vw,2rem);padding:clamp(.5rem,2vh,1.2rem) clamp(.8rem,3vw,2.5rem) clamp(.8rem,2.5vh,1.6rem);align-items:stretch;justify-content:center}
+.tel{flex:0 1 min(46vh,420px);min-width:0;max-width:100%;border-radius:28px;border:3px solid var(--line);background:#000;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.55),0 0 0 6px rgba(154,134,255,.08);position:relative}
+.tel iframe{border:0;width:100%;height:100%;display:block;pointer-events:none;background:var(--bg)}
+.cx{flex:1 1 0;min-width:0;max-width:640px;display:flex;flex-direction:column;justify-content:center;gap:1rem}
+.cartao{background:linear-gradient(160deg,var(--card),#150f22);border:1px solid var(--line);border-radius:22px;padding:clamp(1rem,3vh,2rem);text-align:center;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.rot{color:var(--mut);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:clamp(.8rem,2vh,1.05rem)}
+.rot b{color:var(--ok)}
+#cod{margin:.7rem 0 .4rem;font:800 clamp(1.5rem,5.2vw,3.4rem)/1.15 ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;letter-spacing:.1em;min-height:1.25em;overflow-wrap:anywhere;word-break:break-all}
+#cod .ch{display:inline-block;min-width:.62em;color:#4a4163;transition:color .2s}
+#cod .ch.on{color:var(--fg);animation:pop .38s cubic-bezier(.2,1.6,.4,1) both;text-shadow:0 0 22px rgba(154,134,255,.55)}
+#cod.pronto .ch.on{animation:none;text-shadow:0 0 18px rgba(154,134,255,.45)}
+@keyframes pop{0%{transform:translateY(.35em) scale(.4);opacity:0}100%{transform:none;opacity:1}}
+.val{color:var(--mut);font-size:clamp(.95rem,2.4vh,1.25rem);min-height:1.5em}
+.val b{color:var(--fg);font-variant-numeric:tabular-nums}
+.como{color:var(--fg);font-size:clamp(.95rem,2.3vh,1.2rem);background:rgba(154,134,255,.1);border:1px solid var(--line);border-radius:14px;padding:.7rem 1rem;text-align:center}
+.como b{color:var(--acc)}
+.vazio{color:var(--mut);font-size:clamp(1rem,2.6vh,1.4rem);padding:.6rem 0}
+/* controlos (para esconder durante a live: tecla H) */
+#ctl{position:fixed;top:.6rem;right:.6rem;z-index:20;width:min(21rem,calc(100vw - 1.2rem));background:rgba(20,15,32,.92);border:1px solid var(--line);border-radius:16px;padding:.8rem;backdrop-filter:blur(8px);transition:opacity .35s;font-size:.9rem}
+#ctl.oculto{opacity:0;pointer-events:none}
+#ctl h2{margin:0 0 .5rem;font-size:.95rem;color:var(--mut);display:flex;justify-content:space-between;align-items:center}
+#ctl label{display:block;color:var(--mut);margin:.55rem 0 .2rem;font-size:.8rem}
+#ctl select,#ctl input[type=password]{width:100%;padding:.45rem .6rem;border-radius:10px;border:1px solid var(--line);background:#0f0b19;color:var(--fg);font:inherit}
+.btn{cursor:pointer;border:0;border-radius:12px;padding:.6rem .9rem;font:inherit;font-weight:700;background:var(--acc);color:var(--accfg)}
+.btn.s{background:#2a2340;color:var(--fg)}
+.btn:disabled{opacity:.55;cursor:wait}
+.lin{display:flex;gap:.5rem;margin-top:.6rem}
+.lin .btn{flex:1}
+.er{color:#ff8f8f;min-height:1.2em;margin:.4rem 0 0;font-size:.85rem}
+.dica{color:var(--mut);font-size:.75rem;margin:.6rem 0 0}
+kbd{background:#2a2340;border-radius:6px;padding:0 .35rem;font:inherit;font-size:.8em}
+#login{position:fixed;inset:0;z-index:30;background:rgba(10,7,18,.9);display:flex;align-items:center;justify-content:center;padding:1rem}
+#login[hidden]{display:none}
+#login form{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:1.4rem;width:min(22rem,100%)}
+#login h1{margin:0 0 .3rem;font-size:1.2rem}
+#login p{margin:.2rem 0 .8rem;color:var(--mut);font-size:.9rem}
+/* vertical (telemóvel / live em retrato): o site em cima, o código por baixo */
+@media (max-aspect-ratio:1/1){
+  .pal{flex-direction:column;align-items:center}
+  .tel{flex:1 1 0;width:min(100%,360px);min-height:0}
+  .cx{flex:0 0 auto;width:100%;max-width:560px}
+  #cod{font-size:clamp(1.3rem,6.4vw,2.6rem)}
+}
+@media (prefers-reduced-motion:reduce){#cod .ch.on{animation:none}}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="nome">vzdL0rd</div>
+  <div class="end" id="end">vzdl0rd.onrender.com</div>
+</header>
+
+<main class="pal">
+  <div class="tel"><iframe id="site" title="Site vzdL0rd" tabindex="-1"></iframe></div>
+  <div class="cx">
+    <section class="cartao" aria-live="off">
+      <div class="rot">🎁 Código VIP grátis · <b>1 dia</b></div>
+      <div id="cod" aria-hidden="true"></div>
+      <div class="val" id="val"></div>
+    </section>
+    <div class="como">No site, em <b>«Tenho um código VIP»</b>, cola o código e vês as pastas sem anúncios.</div>
+  </div>
+</main>
+
+<aside id="ctl" aria-label="Controlos da live (tecla H esconde)">
+  <h2><span>Controlos</span><span><kbd>H</kbd> esconde</span></h2>
+  <div class="lin"><button class="btn" id="gerar">Gerar código <kbd>Espaço</kbd></button><button class="btn s" id="copiar" title="Copiar (C)">Copiar</button></div>
+  <p class="er" id="er" role="alert"></p>
+  <label for="selLetra">Velocidade das letras</label>
+  <select id="selLetra"><option value="950">Lenta</option><option value="620" selected>Normal</option><option value="340">Rápida</option></select>
+  <label for="selAuto">Código novo sozinho</label>
+  <select id="selAuto"><option value="0" selected>Não</option><option value="5">De 5 em 5 minutos</option><option value="10">De 10 em 10 minutos</option><option value="15">De 15 em 15 minutos</option></select>
+  <label for="selPastas">Pastas a passar</label>
+  <select id="selPastas"><option value="0">Paradas</option><option value="25">Devagar</option><option value="45" selected>Normal</option><option value="80">Depressa</option></select>
+  <label for="selBlur">Desfoque das previews</label>
+  <select id="selBlur"><option value="16" selected>Forte (mais do que o normal)</option><option value="24">Muito forte</option><option value="9">Como o "sem spoiler"</option></select>
+  <label><input type="checkbox" id="som"> Som a cada letra</label>
+  <p class="dica"><kbd>Espaço</kbd> novo código · <kbd>C</kbd> copiar · <kbd>H</kbd> esconder controlos · <kbd>F</kbd> ecrã inteiro</p>
+</aside>
+
+<div id="login" hidden>
+  <form id="fLogin">
+    <h1>Modo live</h1>
+    <p>Escreve o código de admin para poderes gerar códigos VIP.</p>
+    <input type="password" id="pw" placeholder="Código de admin" autocomplete="current-password" aria-label="Código de admin" required>
+    <p class="er" id="erLogin" role="alert"></p>
+    <button class="btn" type="submit" style="width:100%">Entrar</button>
+  </form>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const SS=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(_){return null}};
+const PWK='adm_pw',COK='live_cod';
+let PW=SS(PWK)||'',T=null,TC=null,TA=null,atual=null,gerando=false;
+
+// ---- site dentro da moldura (modo live do index.html) ----
+$('#end').textContent=location.host;
+const urlSite=()=>'/?live=1&v='+$('#selPastas').value+'&b='+$('#selBlur').value;
+$('#site').src=urlSite();
+const aoSite=m=>{const f=$('#site').contentWindow;if(f)f.postMessage(m,location.origin)};
+$('#selPastas').onchange=()=>aoSite({vel:+$('#selPastas').value});
+$('#selBlur').onchange=()=>aoSite({blur:+$('#selBlur').value});
+
+// ---- acesso de admin (o mesmo código e a mesma sessão do /admin) ----
+async function api(caminho,opcoes={}){
+  const r=await fetch('/api/admin'+caminho,{...opcoes,headers:{'Content-Type':'application/json','x-admin':PW}});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401){PW='';SS(PWK,null);pedirLogin();throw new Error('Código de admin errado')}
+  if(r.status===429)throw new Error('Demasiadas tentativas. Espera uns minutos.');
+  if(!r.ok)throw new Error(d.erro||'Falhou ('+r.status+')');
+  return d}
+function pedirLogin(){$('#login').hidden=false;setTimeout(()=>$('#pw').focus(),30)}
+$('#fLogin').onsubmit=async e=>{
+  e.preventDefault();$('#erLogin').textContent='';PW=$('#pw').value;
+  try{await api('/fila');SS(PWK,PW);$('#login').hidden=true;$('#pw').value='';$('#er').textContent=''}
+  catch(x){if($('#login').hidden===false)$('#erLogin').textContent=x.message}};
+
+// ---- código VIP letra por letra ----
+const caixa=$('#cod'),val=$('#val');
+const som=()=>{if(!$('#som').checked)return;try{const a=som.ctx||(som.ctx=new(window.AudioContext||window.webkitAudioContext)()),o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.value=520+Math.random()*180;g.gain.value=.05;o.connect(g);g.connect(a.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+.12);o.stop(a.currentTime+.13)}catch(_){}};
+function mostraCompleto(cod){
+  clearInterval(T);caixa.textContent='';caixa.classList.add('pronto');caixa.setAttribute('aria-label','Código '+cod);
+  for(const c of cod){const s=document.createElement('span');s.className='ch on';s.textContent=c;caixa.append(s)}}
+function revela(cod,ms){
+  clearInterval(T);caixa.textContent='';caixa.classList.remove('pronto');caixa.removeAttribute('aria-label');
+  const sp=[...cod].map(()=>{const s=document.createElement('span');s.className='ch';s.textContent='_';caixa.append(s);return s});
+  let i=0;
+  const passo=()=>{
+    const s=sp[i];s.textContent=cod[i];s.classList.add('on');som();i++;
+    if(i>=sp.length){clearInterval(T);caixa.classList.add('pronto');caixa.setAttribute('aria-label','Código '+cod);validade()}};
+  passo();if(sp.length>1)T=setInterval(passo,ms)}
+const hms=ms=>{const t=Math.max(0,Math.floor(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':')};
+function validade(){
+  clearInterval(TC);
+  const f=()=>{if(!atual)return;const r=atual.ate-Date.now();
+    if(r<=0){val.textContent='Este código já expirou.';clearInterval(TC);return}
+    val.innerHTML='Válido por mais <b>'+hms(r)+'</b>'};
+  f();TC=setInterval(f,1000)}
+async function gerar(){
+  if(gerando)return;
+  if(!PW){pedirLogin();return}
+  gerando=true;$('#gerar').disabled=true;$('#er').textContent='';
+  try{
+    const d=await api('/vip',{method:'POST',body:JSON.stringify({dias:1})});
+    atual={codigo:d.codigo,ate:new Date(d.ate).getTime()};SS(COK,JSON.stringify(atual));
+    clearInterval(TC);val.textContent='';revela(atual.codigo,+$('#selLetra').value);
+    proximoAuto()}
+  catch(e){$('#er').textContent=e.message+(/Failed to fetch|NetworkError/i.test(e.message)?' (o servidor pode estar a acordar: tenta outra vez)':'')}
+  gerando=false;$('#gerar').disabled=false}
+$('#gerar').onclick=gerar;
+async function copiar(){
+  if(!atual)return;
+  try{await navigator.clipboard.writeText(atual.codigo);$('#er').textContent='';$('#copiar').textContent='Copiado!'}catch(_){$('#er').textContent='Não deu para copiar sozinho.'}
+  setTimeout(()=>$('#copiar').textContent='Copiar',1500)}
+$('#copiar').onclick=copiar;
+
+// ---- código novo sozinho de X em X minutos ----
+function proximoAuto(){
+  clearTimeout(TA);const min=+$('#selAuto').value;if(!min)return;
+  TA=setTimeout(gerar,min*60000)}
+$('#selAuto').onchange=proximoAuto;
+
+// ---- teclado e controlos que se escondem ----
+let tOculta=null;
+const mostraCtl=()=>{$('#ctl').classList.remove('oculto');clearTimeout(tOculta);tOculta=setTimeout(()=>{if(!document.activeElement||!document.activeElement.closest||!document.activeElement.closest('#ctl'))$('#ctl').classList.add('oculto')},6000)};
+addEventListener('mousemove',mostraCtl);addEventListener('touchstart',mostraCtl,{passive:true});
+addEventListener('keydown',e=>{
+  const alvo=e.target;if(alvo&&/^(INPUT|SELECT|TEXTAREA)$/.test(alvo.tagName)&&alvo.type!=='checkbox')return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k===' '){e.preventDefault();if(document.activeElement&&document.activeElement.tagName==='BUTTON')document.activeElement.blur();gerar()}
+  else if(k==='c')copiar();
+  else if(k==='h'){const c=$('#ctl');c.classList.toggle('oculto');clearTimeout(tOculta)}
+  else if(k==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}});
+
+// ---- arranque ----
+try{const g=JSON.parse(SS(COK)||'null');if(g&&g.codigo&&g.ate>Date.now()){atual=g;mostraCompleto(g.codigo);validade()}}catch(_){}
+if(!atual)caixa.innerHTML='<div class="vazio">Carrega em <kbd>Espaço</kbd> para gerar um código</div>';
+if(!PW)pedirLogin();
+mostraCtl();
+</script>
+</body>
+</html>
