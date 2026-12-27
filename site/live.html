@@ -57,6 +57,39 @@ kbd{background:#2a2340;border-radius:6px;padding:0 .35rem;font:inherit;font-size
   #cod{font-size:clamp(1.3rem,6.4vw,2.6rem)}
 }
 @media (prefers-reduced-motion:reduce){#cod .ch.on{animation:none}}
+
+/* ---- presentes da live ---- */
+.premio[hidden]{display:none}
+body.premiando .cartao:not(.premio){display:none}
+.premio{border-color:rgba(94,224,160,.5);box-shadow:0 14px 40px rgba(0,0,0,.4),0 0 40px rgba(94,224,160,.18);animation:entra .45s cubic-bezier(.2,1.2,.4,1)}
+@keyframes entra{from{transform:scale(.92) translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.doa{font-weight:800;font-size:clamp(1.05rem,3vh,1.7rem);margin:.5rem 0 .2rem;overflow-wrap:anywhere}
+#cods3{display:flex;flex-direction:column;gap:.35rem;margin:.5rem 0}
+.cd{font:800 clamp(1.15rem,3.9vw,2.3rem)/1.2 ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;letter-spacing:.08em;min-height:1.25em;background:rgba(154,134,255,.08);border:1px solid var(--line);border-radius:12px;padding:.25rem .5rem;overflow-wrap:anywhere}
+.cd .ch{display:inline-block;min-width:.62em;color:#4a4163;transition:color .2s}
+.cd .ch.on{color:var(--fg);animation:pop .38s cubic-bezier(.2,1.6,.4,1) both;text-shadow:0 0 18px rgba(154,134,255,.5)}
+.cd.pronto .ch.on{animation:none}
+.placar{background:rgba(27,23,38,.7);border:1px solid var(--line);border-radius:16px;padding:.7rem 1rem}
+.placar[hidden]{display:none}
+.pl{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;font-size:clamp(.9rem,2.2vh,1.15rem);color:var(--mut)}
+.pl b{color:var(--fg);font-variant-numeric:tabular-nums}
+.meta{margin-top:.5rem}
+.mb{height:.8rem;border-radius:99px;background:#2a2340;overflow:hidden}
+.mb i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--ok));border-radius:99px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.meta small{display:block;text-align:center;color:var(--mut);margin-top:.25rem}
+.top{list-style:none;margin:.6rem 0 0;padding:0;display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center}
+.top li{background:#241d36;border-radius:99px;padding:.15rem .7rem;font-size:clamp(.8rem,2vh,1.05rem);color:var(--mut)}
+.top li b{color:var(--fg)}
+#feed{position:fixed;left:clamp(.6rem,2vw,1.6rem);bottom:clamp(.6rem,3vh,1.6rem);z-index:15;display:flex;flex-direction:column;gap:.4rem;max-width:min(24rem,60vw);pointer-events:none}
+.ft{background:rgba(27,23,38,.92);border:1px solid var(--line);border-radius:14px;padding:.45rem .8rem;font-size:clamp(.85rem,2.2vh,1.1rem);animation:entra .35s cubic-bezier(.2,1.2,.4,1);overflow-wrap:anywhere}
+.ft.gift{border-color:rgba(154,134,255,.6)}
+.ft.ok{border-color:rgba(94,224,160,.6)}
+.ft.er{border-color:#ff8f8f;color:#ffb3b3}
+#conf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:14}
+#ctl input[type=number],#ctl input[readonly]{width:100%;padding:.45rem .6rem;border-radius:10px;border:1px solid var(--line);background:#0f0b19;color:var(--fg);font:inherit}
+#ctl details{margin-top:.6rem;color:var(--mut);font-size:.8rem}
+#ctl summary{cursor:pointer;font-weight:700}
+@media (prefers-reduced-motion:reduce){.premio,.ft,.cd .ch.on{animation:none}.mb i{transition:none}}
 </style>
 </head>
 <body>
@@ -68,14 +101,24 @@ kbd{background:#2a2340;border-radius:6px;padding:0 .35rem;font:inherit;font-size
 <main class="pal">
   <div class="tel"><iframe id="site" title="Site vzdL0rd" tabindex="-1"></iframe></div>
   <div class="cx">
+    <section class="cartao premio" id="premio" hidden aria-live="polite">
+      <div class="rot">🎁 Obrigado pelo presente! <b>Códigos VIP · 1 dia</b></div>
+      <div class="doa" id="doa"></div>
+      <div id="cods3"></div>
+      <div class="val" id="val3"></div>
+    </section>
     <section class="cartao" aria-live="off">
       <div class="rot">🎁 Código VIP grátis · <b>1 dia</b></div>
       <div id="cod" aria-hidden="true"></div>
       <div class="val" id="val"></div>
     </section>
+    <div class="placar" id="placar" hidden></div>
     <div class="como">No site, em <b>«Tenho um código VIP»</b>, cola o código e vês as pastas sem anúncios.</div>
   </div>
 </main>
+
+<canvas id="conf" aria-hidden="true"></canvas>
+<div id="feed" aria-live="polite"></div>
 
 <aside id="ctl" aria-label="Controlos da live (tecla H esconde)">
   <h2><span>Controlos</span><span><kbd>H</kbd> esconde</span></h2>
@@ -90,7 +133,24 @@ kbd{background:#2a2340;border-radius:6px;padding:0 .35rem;font:inherit;font-size
   <label for="selBlur">Desfoque das previews</label>
   <select id="selBlur"><option value="16" selected>Forte (mais do que o normal)</option><option value="24">Muito forte</option><option value="9">Como o "sem spoiler"</option></select>
   <label><input type="checkbox" id="som"> Som a cada letra</label>
-  <p class="dica"><kbd>Espaço</kbd> novo código · <kbd>C</kbd> copiar · <kbd>H</kbd> esconder controlos · <kbd>F</kbd> ecrã inteiro</p>
+  <label for="selN">Códigos por presente</label>
+  <select id="selN"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+  <label for="selDur">Mostrar os códigos durante</label>
+  <select id="selDur"><option value="30">30 segundos</option><option value="60" selected>1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select>
+  <label for="selPausa">Pausa entre lotes de códigos</label>
+  <select id="selPausa"><option value="0">Nenhuma</option><option value="15">15 segundos</option><option value="30" selected>30 segundos</option><option value="60">1 minuto</option></select>
+  <label for="meta">Meta de presentes (0 = sem meta)</label>
+  <input type="number" id="meta" min="0" max="100000" value="0">
+  <div class="lin"><button class="btn" id="sim">Simular presente <kbd>G</kbd></button><button class="btn s" id="rep">Repor contagem</button></div>
+  <details>
+    <summary>Ligar aos presentes do TikTok</summary>
+    <p class="dica">No TikFinity, em «Ações e Eventos», cria uma ação «Webhook» com este link e um evento «Presente» que a use:</p>
+    <input id="whu" readonly aria-label="Link para o TikFinity" value="(faz login primeiro)">
+    <div class="lin"><button class="btn s" id="whc">Copiar link</button></div>
+    <p class="dica">Se o TikFinity permitir variáveis no link (nome do utilizador, presente), acrescenta <kbd>&amp;usuario=…</kbd> <kbd>&amp;presente=…</kbd> <kbd>&amp;qtd=…</kbd>. Sem elas funciona na mesma. Não mostres este link na live.</p>
+    <label><input type="checkbox" id="wsl"> Ler também do TikFinity neste PC (ws://127.0.0.1:21213)</label>
+  </details>
+  <p class="dica"><kbd>Espaço</kbd> novo código · <kbd>C</kbd> copiar · <kbd>H</kbd> esconder controlos · <kbd>G</kbd> simular presente · <kbd>F</kbd> ecrã inteiro</p>
 </aside>
 
 <div id="login" hidden>
@@ -128,7 +188,7 @@ async function api(caminho,opcoes={}){
 function pedirLogin(){$('#login').hidden=false;setTimeout(()=>$('#pw').focus(),30)}
 $('#fLogin').onsubmit=async e=>{
   e.preventDefault();$('#erLogin').textContent='';PW=$('#pw').value;
-  try{await api('/fila');SS(PWK,PW);$('#login').hidden=true;$('#pw').value='';$('#er').textContent=''}
+  try{await api('/fila');SS(PWK,PW);$('#login').hidden=true;liveInicia();$('#pw').value='';$('#er').textContent=''}
   catch(x){if($('#login').hidden===false)$('#erLogin').textContent=x.message}};
 
 // ---- código VIP letra por letra ----
@@ -186,13 +246,98 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k===' '){e.preventDefault();if(document.activeElement&&document.activeElement.tagName==='BUTTON')document.activeElement.blur();gerar()}
   else if(k==='c')copiar();
+  else if(k==='g')simular();
   else if(k==='h'){const c=$('#ctl');c.classList.toggle('oculto');clearTimeout(tOculta)}
   else if(k==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}});
+
+// ---- presentes da live (TikFinity → servidor → esta página) ----
+const feed=$('#feed'),premio=$('#premio'),placar=$('#placar'),cv=$('#conf');
+let chave='',ultEv=0,liveOn=false,ultLote=0,premiando=false,TP=null,TC3=null,metaOk=false,ws=null,wsT=null,parts=[],animC=false;
+const num=(sel,d)=>{const v=+$(sel).value;return Number.isFinite(v)?v:d};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(txt,cls){const d=document.createElement('div');d.className='ft '+(cls||'');d.textContent=txt;feed.append(d);while(feed.children.length>5)feed.firstChild.remove();setTimeout(()=>d.remove(),9000)}
+function confete(n=90){ // chuva de confetes (não aparece com "reduzir movimento")
+  let cx=null;try{cx=cv.getContext&&cv.getContext('2d')}catch(_){}
+  if(!cx||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  cv.width=innerWidth;cv.height=innerHeight;const cores=['#9a86ff','#5ee0a0','#ffd23f','#ff8fb3','#6cc7ff'];
+  for(let i=0;i<n;i++)parts.push({x:innerWidth/2+(Math.random()-.5)*240,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*13-4,r:4+Math.random()*5,c:cores[i%5],a:1,g:.35+Math.random()*.2});
+  if(!animC){animC=true;requestAnimationFrame(function passo(){
+    cx.clearRect(0,0,cv.width,cv.height);parts=parts.filter(p=>p.a>0&&p.y<cv.height+20);
+    for(const p of parts){p.vy+=p.g;p.x+=p.vx;p.y+=p.vy;p.a-=.006;cx.globalAlpha=Math.max(0,p.a);cx.fillStyle=p.c;cx.fillRect(p.x,p.y,p.r,p.r*.6)}
+    cx.globalAlpha=1;if(parts.length)requestAnimationFrame(passo);else{animC=false;cx.clearRect(0,0,cv.width,cv.height)}})}}
+const revelaEm=(el,cod,ms)=>new Promise(ok=>{ // revela um código letra a letra
+  el.textContent='';el.classList.remove('pronto');
+  const sp=[...cod].map(()=>{const s=document.createElement('span');s.className='ch';s.textContent='_';el.append(s);return s});
+  let i=0;const t=setInterval(()=>{const s=sp[i];s.textContent=cod[i];s.classList.add('on');som();i++;if(i>=sp.length){clearInterval(t);el.classList.add('pronto');ok()}},ms)});
+function pintaPlacar(s){
+  if(!s)return;const meta=num('#meta',0);
+  if(!s.presentes&&!s.seguidores&&meta<=0){placar.hidden=true;return}
+  let x='<div class="pl"><span>🎁 <b>'+s.presentes+'</b> presentes</span><span>💎 <b>'+s.moedas+'</b></span>'+(s.seguidores?'<span>➕ <b>'+s.seguidores+'</b> novos</span>':'')+'</div>';
+  if(meta>0){const p=Math.min(100,Math.round(s.presentes/meta*100));x+='<div class="meta"><div class="mb"><i style="width:'+p+'%"></i></div><small>Meta: '+Math.min(s.presentes,meta)+' / '+meta+' presentes</small></div>'}
+  if(s.top&&s.top.length)x+='<ol class="top">'+s.top.slice(0,3).map((t,k)=>'<li>'+['🥇','🥈','🥉'][k]+' <b>'+esc(t.usuario)+'</b> · '+t.moedas+' 💎</li>').join('')+'</ol>';
+  placar.innerHTML=x;placar.hidden=false;
+  if(meta>0&&s.presentes>=meta&&!metaOk){metaOk=true;confete(220);toast('🎉 Meta atingida! Obrigado a todos!','ok');premiar({meta:true},true)}
+  if(meta<=0||s.presentes<meta)metaOk=false}
+function fechaPremio(){clearTimeout(TP);clearInterval(TC3);document.body.classList.remove('premiando');premio.hidden=true}
+function mostraPremio(ev,d){
+  clearTimeout(TP);clearInterval(TC3);
+  $('#doa').textContent=ev.meta?'🎉 Meta atingida! Obrigado a todos!':(ev.usuario?'@'+ev.usuario:'Alguém')+' enviou '+(ev.presente||'um presente')+(ev.qtd>1?' ×'+ev.qtd:'')+'! 🎁';
+  const box=$('#cods3');box.textContent='';$('#val3').textContent='';
+  const linhas=d.codigos.map(c=>{const r=document.createElement('div');r.className='cd';r.textContent='…';box.append(r);return[r,c]});
+  document.body.classList.add('premiando');premio.hidden=false;
+  const ate=new Date(d.ate).getTime();
+  (async()=>{
+    for(const [r,c] of linhas)await revelaEm(r,c,+$('#selLetra').value);
+    const f=()=>{const rr=ate-Date.now();$('#val3').innerHTML=rr>0?'Válidos por mais <b>'+hms(rr)+'</b> · usa um deles em «Tenho um código VIP»':'Estes códigos já expiraram.'};
+    f();TC3=setInterval(f,1000)})();
+  TP=setTimeout(fechaPremio,num('#selDur',60)*1000)}
+async function premiar(ev,ignoraPausa){
+  if(premiando||!PW)return;
+  if(!ignoraPausa&&Date.now()-ultLote<num('#selPausa',30)*1000)return;
+  premiando=true;ultLote=Date.now();
+  try{const d=await api('/live/codigos',{method:'POST',body:JSON.stringify({n:num('#selN',3),dias:1})});mostraPremio(ev,d)}
+  catch(e){toast('Erro ao gerar códigos: '+e.message,'er')}
+  premiando=false}
+function tratar(ev){
+  const quem=ev.usuario?'@'+ev.usuario:'Alguém';
+  if(ev.tipo==='seguidor'){toast('➕ '+quem+' começou a seguir. Obrigado!');return}
+  if(ev.tipo!=='presente'&&ev.tipo!=='teste')return; // likes e comentários não têm destaque
+  toast('🎁 '+quem+' enviou '+(ev.presente||'um presente')+(ev.qtd>1?' ×'+ev.qtd:''),'gift');confete();
+  premiar(ev)}
+async function pollEv(){
+  if(!PW||!chave)return;
+  try{const d=await api('/live/eventos?desde='+ultEv);ultEv=d.ultimo;d.eventos.forEach(tratar);pintaPlacar(d.stats)}catch(_){}}
+async function liveInicia(){
+  if(liveOn||!PW)return;
+  try{const i=await api('/live/info');chave=i.chave;ultEv=i.ultimo;liveOn=true;
+    $('#whu').value=location.origin+'/api/live/evento?chave='+chave+'&tipo=presente';
+    setInterval(pollEv,1500);pollEv()}catch(_){}}
+const postEv=ev=>fetch('/api/live/evento',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...ev,chave})}).catch(()=>{});
+async function simular(){
+  if(!chave){toast('Faz primeiro login com o código de admin.','er');return}
+  const nomes=['maria_pt','joao.gamer','ana_lisboa','rui77','bea_xo'],pres=['Rosa','Coração','Panda','Leão','Galinha'];
+  await postEv({tipo:'teste',usuario:nomes[Math.floor(Math.random()*5)],presente:pres[Math.floor(Math.random()*5)],qtd:1+Math.floor(Math.random()*3),moedas:1+Math.floor(Math.random()*100)});pollEv()}
+$('#sim').onclick=simular;
+$('#rep').onclick=async()=>{try{const d=await api('/live/reset',{method:'POST',body:'{}'});metaOk=false;pintaPlacar(d.stats);placar.hidden=true;fechaPremio()}catch(e){toast(e.message,'er')}};
+$('#whc').onclick=async()=>{try{await navigator.clipboard.writeText($('#whu').value);$('#whc').textContent='Copiado!'}catch(_){$('#whu').select()}setTimeout(()=>$('#whc').textContent='Copiar link',1500)};
+$('#meta').onchange=pollEv;
+// ligação direta ao TikFinity que está neste PC (opcional; no OBS funciona, em alguns browsers pode ser bloqueada)
+function mapaTf(j){
+  const d=(j&&j.data)||{},nome=d.uniqueId||d.nickname||(d.user&&(d.user.uniqueId||d.user.nickname))||'';
+  if(j.event==='gift'){if(d.giftType===1&&d.repeatEnd===false)return null; // ainda a meio de uma sequência de presentes
+    const qtd=d.repeatCount||1;return{tipo:'presente',usuario:nome,presente:d.giftName||(d.gift&&d.gift.name)||'',qtd,moedas:(d.diamondCount||0)*qtd}}
+  if(j.event==='follow')return{tipo:'seguidor',usuario:nome};
+  return null}
+function ligaWs(){
+  try{ws=new WebSocket('ws://127.0.0.1:21213/')}catch(_){toast('Não consegui ligar ao TikFinity deste PC.','er');return}
+  ws.onmessage=m=>{let j;try{j=JSON.parse(m.data)}catch(_){return}const e=mapaTf(j);if(e)postEv(e)};
+  ws.onclose=()=>{if($('#wsl').checked)wsT=setTimeout(ligaWs,3000)};ws.onerror=()=>{}}
+$('#wsl').onchange=()=>{if($('#wsl').checked)ligaWs();else{clearTimeout(wsT);if(ws)ws.close();ws=null}};
 
 // ---- arranque ----
 try{const g=JSON.parse(SS(COK)||'null');if(g&&g.codigo&&g.ate>Date.now()){atual=g;mostraCompleto(g.codigo);validade()}}catch(_){}
 if(!atual)caixa.innerHTML='<div class="vazio">Carrega em <kbd>Espaço</kbd> para gerar um código</div>';
-if(!PW)pedirLogin();
+if(!PW)pedirLogin();else liveInicia();
 mostraCtl();
 </script>
 </body>
