@@ -21,7 +21,7 @@ app.use(compression({ filter: (req, res) => /^\/media\//.test(req.path) ? false 
 // Limite simples por IP nos contadores: 60 pedidos por minuto (só em /api)
 const lim = new Map();
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/admin/')) return next(); // painel admin: exige código (soAdmin) e tem o seu próprio limite de tentativas
+  if (req.path.startsWith('/admin/') || req.path === '/live/evento') return next(); // painel admin: exige código (soAdmin) e tem o seu próprio limite de tentativas
   const ip = req.ip, agora = Date.now();
   let e = lim.get(ip);
   if (!e || agora - e.t > 60000) e = { n: 0, t: agora };
@@ -440,6 +440,59 @@ app.post('/api/vip', async (req, res) => {
     const v = await Vip.findById(sha(limpa(req.body && req.body.codigo, 40).toUpperCase())).lean();
     if (!v || v.ate.getTime() <= Date.now()) return res.status(404).json({ erro: 'Código inválido ou expirado' });
     res.json({ ate: v.ate.getTime() });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
+// ----- Live do TikTok: presentes, códigos VIP e eventos para a página /live -----
+// O TikFinity (ou outra app) chama /api/live/evento?chave=...&tipo=presente[&usuario=..&presente=..&qtd=..]
+// A página /live (com o admin ligado) lê os eventos, mostra os agradecimentos e gera os códigos VIP.
+const LIVE_CHAVE = process.env.LIVE_CHAVE || sha('live|' + ADMIN_HASH).slice(0, 24);
+const liveEv = []; let liveSeq = 0;
+const liveZero = () => ({ inicio: Date.now(), presentes: 0, moedas: 0, seguidores: 0, top: new Map() });
+let liveSt = liveZero();
+const liveStats = () => ({
+  inicio: liveSt.inicio, presentes: liveSt.presentes, moedas: liveSt.moedas, seguidores: liveSt.seguidores,
+  top: [...liveSt.top.entries()].map(([usuario, v]) => ({ usuario, ...v })).sort((a, b) => b.moedas - a.moedas || b.presentes - a.presentes).slice(0, 5),
+});
+const liveFalhas = new Map(); let liveJan = { n: 0, t: 0 };
+const inteiro = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v)) || 0));
+app.all('/api/live/evento', express.urlencoded({ extended: false, limit: '4kb' }), (req, res) => {
+  try {
+    if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).end();
+    const ip = req.ip, agora = Date.now();
+    let f = liveFalhas.get(ip); if (f && agora - f.t > 900000) f = null;
+    if (f && f.n >= 10) return res.status(429).json({ erro: 'Demasiadas tentativas' });
+    const q = { ...req.query, ...(req.body && typeof req.body === 'object' ? req.body : {}) };
+    if (!q.chave || !igual(String(q.chave), LIVE_CHAVE)) { liveFalhas.set(ip, { n: (f ? f.n : 0) + 1, t: f ? f.t : agora }); return res.status(401).json({ erro: 'Chave errada' }); }
+    liveFalhas.delete(ip);
+    if (agora - liveJan.t > 60000) liveJan = { n: 0, t: agora };
+    if (++liveJan.n > 240) return res.status(429).json({ erro: 'Eventos a mais' });
+    const tipo = ['presente', 'seguidor', 'like', 'comentario', 'teste'].includes(q.tipo) ? q.tipo : 'presente';
+    const txt = (...v) => limpa(String(v.find(x => typeof x === 'string' && x) || ''), 40).replace(/^@/, '');
+    const ev = { id: ++liveSeq, t: agora, tipo, usuario: txt(q.usuario, q.user, q.nickname, q.nome), presente: txt(q.presente, q.gift, q.giftName),
+      qtd: inteiro(q.qtd || q.quantidade || q.repeatCount || 1, 9999) || 1, moedas: inteiro(q.moedas || q.diamonds, 1e7) };
+    liveEv.push(ev); if (liveEv.length > 200) liveEv.shift();
+    if (tipo === 'presente') {
+      liveSt.presentes += ev.qtd; liveSt.moedas += ev.moedas;
+      const nome = ev.usuario || 'anónimo', t = liveSt.top.get(nome) || (liveSt.top.size < 500 ? { moedas: 0, presentes: 0 } : null);
+      if (t) { t.moedas += ev.moedas; t.presentes += ev.qtd; liveSt.top.set(nome, t); }
+    } else if (tipo === 'seguidor') liveSt.seguidores++;
+    res.json({ ok: true, id: ev.id });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.get('/api/admin/live/info', soAdmin, (_req, res) => res.json({ chave: LIVE_CHAVE, ultimo: liveSeq }));
+app.get('/api/admin/live/eventos', soAdmin, (req, res) => {
+  const desde = Math.max(0, parseInt(req.query.desde) || 0);
+  res.json({ eventos: liveEv.filter(e => e.id > desde).slice(-50), ultimo: liveSeq, stats: liveStats() });
+});
+app.post('/api/admin/live/reset', soAdmin, (_req, res) => { liveSt = liveZero(); res.json({ ok: true, stats: liveStats() }); });
+app.post('/api/admin/live/codigos', soAdmin, async (req, res) => { // vários códigos VIP de uma vez (para os presentes)
+  try {
+    const n = Number(req.body && req.body.n) || 3, dias = Number(req.body && req.body.dias) || 1;
+    if (!Number.isInteger(n) || n < 1 || n > 5 || !Number.isInteger(dias) || dias < 1 || dias > 365) return res.status(400).json({ erro: 'n: 1 a 5, dias: 1 a 365' });
+    const ate = new Date(Date.now() + dias * 864e5), codigos = [];
+    for (let i = 0; i < n; i++) { const c = 'VIP-' + crypto.randomBytes(6).toString('hex').toUpperCase(); await Vip.create({ _id: sha(c), ate }); codigos.push(c); }
+    res.json({ codigos, ate });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 
