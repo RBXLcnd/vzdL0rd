@@ -138,7 +138,7 @@ async function enviar(i,files,opc={}){
       const prog=(fr,t)=>upPinta('A enviar '+n+' de '+files.length+': '+f.name+(t?' ('+t+')':''),(base+fr*tam)/UP.total);
       prog(0,'a preparar');
       if(f.type.startsWith('image/')){const s=dir+'/'+id+'.jpg',b=await toB64(await foto(f,sm));prog(.4);await put(s,b,'Adicionar foto');p.itens.push({tipo:'foto',src:s});mudou=true}
-      else if(f.type.startsWith('video/')&&f.size>LIM_FILA){ // vídeo grande (até 1,5 GB): vai direto para o Cloudflare R2 (sem passar pela fila da marca de água)
+      else if(f.type.startsWith('video/')&&(f.size>LIM_FILA||(sm&&FQ.r2))){ // vídeo grande (até 1,5 GB): vai direto para o Cloudflare R2 (sem passar pela fila da marca de água)
         if(f.size>1.6*1024**3)throw new Error(f.name+' tem mais de 1,5 GB.');
         const c=dir+'/'+id+'-capa.jpg';
         await put(c,await toB64(await capa(f,sm)),'Adicionar capa');prog(.02);
@@ -183,20 +183,22 @@ async function filaPull(){const e=$('#fq');if(!e)return;if(!(PW||sessionStorage.
     if(!r.configurada){e.textContent='Ainda não configurada: faltam GITHUB_TOKEN e GITHUB_REPO nas variáveis do Render (ver LEIA-ME).';return}
     e.textContent=((r.pendentes+r.aProcessar)?(r.pendentes+' à espera · '+r.aProcessar+' a marcar'):'Fila vazia')+' · '+r.feitos+' feitos · '+r.erros+' com erro'+(r.ultimosErros.length?' — '+r.ultimosErros.map(x=>x.src.split('/').pop()+': '+x.erro).join(' | '):'');
     $('#fqr').style.display=r.erros?'':'none';
-     FQ.ativa=(r.pendentes+r.aProcessar)>0;fqBarra(r.atual,r.pendentes);
+     FQ.r2=!!r.r2;{const b=$('#fqa');if(b)b.textContent=r.r2?'Marcar e mover vídeos para o R2':'Marcar vídeos já publicados'}
+    FQ.ativa=(r.pendentes+r.aProcessar)>0;fqBarra(r.atual,r.pendentes);
     if(FQ.feitos!==null&&r.feitos>FQ.feitos)say('Há vídeos concluídos. Recarrega a página (F5) para os veres aqui.');
     FQ.feitos=r.feitos}catch(x){FQ.ativa=false;e.textContent='Fila: '+x.message}}
-function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:10000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
+function filaInit(){clearTimeout(fqT);const my=++FQ.tok,volta=async()=>{if(!document.hidden)await filaPull();if(my===FQ.tok)fqT=setTimeout(volta,FQ.ativa?2000:20000)};volta(); // de 2 em 2 s enquanto há trabalho, senão de 10 em 10 s
   $('#fqa').onclick=async()=>{
-    const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src&&!i.marcado).map(i=>i.src));
+    // com o R2 ligado, TODOS os vídeos guardados no GitHub são movidos para o R2 (os que já têm marca própria vão sem ser marcados)
+    const v=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.src&&(FQ.r2||!i.marcado)).map(i=>({tipo:'atualizar',src:i.src,...(i.marcado?{semMarca:true}:{})})));
     const r2=g.pastas.flatMap(p=>p.itens.filter(i=>i.tipo==='video'&&i.r2&&!i.marcado).map(i=>({key:i.r2,pasta:p.nome})));
     const total=v.length+r2.length;
     if(!total)return say('Não há vídeos publicados.');
-    if(!confirm('Pôr a marca de água nos '+total+' vídeo(s) já publicados?\\n\\n'+v.length+' vídeo(s) no GitHub e '+r2.length+' vídeo(s) no Cloudflare R2.\\n\\nOs que já têm marca de água são detetados pelo servidor. O servidor trata de um de cada vez, em segundo plano.'))return;
+    if(!confirm((FQ.r2?'Marcar e mover para o Cloudflare R2 os ':'Pôr a marca de água nos ')+total+' vídeo(s) já publicados?\n\n'+v.length+' no GitHub'+(FQ.r2?' (vão para o R2: o Render deixa de gastar largura de banda com eles)':'')+' e '+r2.length+' já no R2.\n\nOs que já têm marca de água são detetados pelo servidor. O servidor trata de um de cada vez, em segundo plano.'))return;
     try{
       let n=0,nR2=0,erros=0;
       for(let k=0;k<v.length;k+=30){
-        const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30).map(src=>({tipo:'atualizar',src}))})});
+        const r=await tkApi('/fila',{method:'POST',body:JSON.stringify({itens:v.slice(k,k+30)})});
         n+=r.novos||0;
       }
       for(const item of r2){
@@ -238,8 +240,8 @@ function tkCont(c){ // contagens: título da página, tabs e aviso sonoro
 async function tkContagens(){try{tkCont(await tkApi('/tickets/contagens'))}catch(_){}}
 function initTk(){
   if(tkInit)return;tkInit=true;$('#tkw').className='box';tkLista(false);
-  setInterval(()=>{if(document.hidden||!tkPw(false))return;if(TKid)tkPull();else if(!TKF.sel.size)tkCarrega()},15000);
-  setInterval(()=>{if(tkPw(false))tkContagens()},45000)}
+  setInterval(()=>{if(document.hidden||!tkPw(false))return;if(TKid)tkPull();else if(!TKF.sel.size)tkCarrega()},30000);
+  setInterval(()=>{if(!document.hidden&&tkPw(false))tkContagens()},90000)}
 const tkLinha=t=>'<div class="it tkr'+(TKF.sel.has(t.id)?' sel':'')+'" data-tk="'+esc(t.id)+'"><input type="checkbox" data-c="'+esc(t.id)+'"'+(TKF.sel.has(t.id)?' checked':'')+' style="width:auto;padding:0;margin-right:.6rem;accent-color:var(--acc)"><span style="flex:1;min-width:0"><b>'+esc(t.assunto)+'</b> <span class="mut">· '+esc(t.nome||'Anónimo')+' · '+tkRel(t.atualizado)+'</span><span class="mut tkp">'+(t.ultima?(t.ultima.de==='admin'?'Tu: ':'')+esc(t.ultima.texto):'')+'</span></span>'+(t.estado==='fechado'?'<span class="bdg" style="background:var(--mut)">fechado</span>':t.ultima&&t.ultima.de==='user'?'<span class="bdg">por responder</span>':'<span class="bdg" style="background:#2f9e5b">respondido</span>')+'</div>';
 function tkPintaBarra(){
   const b=$('#tkbar');if(!b)return;const n=TKF.sel.size;b.hidden=!n;if(!n)return;
@@ -322,7 +324,7 @@ function initAv(){
     if($('#avu').value!=='0'&&!(minutos>0))return say('Indica durante quanto tempo.');
     try{await tkApi('/aviso',{method:'POST',body:JSON.stringify({texto,minutos})});say('Mensagem publicada.');setTimeout(()=>say(''),4000);avEstado()}catch(e){say('Erro: '+e.message)}};
   $('#avr').onclick=async()=>{try{await tkApi('/aviso',{method:'DELETE'});say('Mensagem retirada.');setTimeout(()=>say(''),4000);avEstado()}catch(e){say('Erro: '+e.message)}};
-  avEstado();setInterval(()=>{if(!document.hidden)avEstado()},30000)}
+  avEstado();setInterval(()=>{if(!document.hidden)avEstado()},60000)}
 async function avEstado(){
   const e=$('#ave');
   try{const r=await fetch('/api/aviso');if(!r.ok)throw 0;const d=await r.json();
