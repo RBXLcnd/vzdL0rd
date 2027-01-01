@@ -6,11 +6,23 @@ const perm = m => Object.assign(new Error(m), { permanente: true });
 const MAX_TENT = 5;
 const MAX_BYTES = 90 * 1048576;
 
+// Vídeos no Cloudflare R2: o Render não cobra a largura de banda do R2 (nem o R2 cobra a saída),
+// enquanto cada vídeo servido pelo Render gasta os 100 GB/mês do plano grátis.
+const CHAVE_R2 = /^videos\/[a-z0-9-]{1,60}\/[a-z0-9]{6,40}\.[a-z0-9]{2,5}$/;
+const chaveParaR2 = (src, ext) => {
+  const m = /^media\/([a-z0-9-]+)\/([a-z0-9]+)\.dat$/.exec(src || '');
+  if (!m) return null;
+  const k = 'videos/' + m[1] + '/' + m[2] + '.' + ext;
+  return CHAVE_R2.test(k) ? k : null;
+};
+const mimeDe = ext => (ext === 'webm' ? 'video/webm' : 'video/mp4');
+
 function criarFila({
   store,
   gh,
   marcar,
   r2Processar = null,
+  r2 = null, // { disponivel(): boolean, enviar(chave, buffer, mime): Promise }
   base = 'site/',
   log = console.log,
   intervalo = 20000
@@ -70,7 +82,8 @@ function criarFila({
       return 'A pasta já não existe; ficheiros removidos';
     }
 
-    const jaCa = (pasta.itens || []).some(i => i.src === job.src);
+    const k1 = chaveParaR2(job.src, 'mp4'), k2 = chaveParaR2(job.src, 'webm');
+    const jaCa = (pasta.itens || []).some(i => i.src === job.src || (i.r2 && (i.r2 === k1 || i.r2 === k2)));
 
     if (!orig) {
       if (jaCa) return 'Já estava publicado';
@@ -81,6 +94,25 @@ function criarFila({
     const r = await marcar(orig, job.ext, aoMarcar);
 
     etapa('A publicar', 0.92);
+
+    // com R2: o vídeo marcado vai para o R2 (sem limite de 90 MB e sem gastar a largura de banda do Render)
+    const extR2 = r.jaTinha && job.ext === 'webm' ? 'webm' : 'mp4';
+    const chaveR2 = r2 && r2.disponivel() ? chaveParaR2(job.src, extR2) : null;
+    if (chaveR2) {
+      etapa('A enviar para o R2', 0.93);
+      await r2.enviar(chaveR2, r.buf, mimeDe(extR2));
+      if (!jaCa) {
+        pasta.itens = pasta.itens || [];
+        pasta.itens.push({ tipo: 'video', r2: chaveR2, capa: job.capa, mime: mimeDe(extR2), tamanho: r.buf.length });
+      }
+      await gh.commit({
+        parent: h,
+        upserts: [{ path: base + 'gallery.json', buf: jsonGaleria(g) }],
+        apagar: [job.orig],
+        mensagem: 'Vídeo publicado com marca (R2): ' + chaveR2
+      });
+      return r.jaTinha ? 'Já tinha marca; publicado no R2' : 'Marcado e publicado no R2';
+    }
 
     if (r.buf.length > MAX_BYTES) {
       throw perm(
@@ -119,10 +151,42 @@ function criarFila({
     const f = await gh.raw(base + job.src, h.commit);
     if (!f) return 'O ficheiro já não existe';
 
-    etapa('A marcar', 0.06);
-    const r = await marcar(f, 'mp4', aoMarcar);
+    let r;
+    if (job.semMarca) r = { buf: f, jaTinha: true }; // o vídeo já traz marca própria: só se move
+    else {
+      etapa('A marcar', 0.06);
+      r = await marcar(f, 'mp4', aoMarcar);
+    }
 
     etapa('A publicar', 0.92);
+
+    // com R2: move o vídeo (marcado, se ainda não estava) para o R2 e tira-o do repositório
+    const chaveR2 = r2 && r2.disponivel() ? chaveParaR2(job.src, 'mp4') : null;
+    if (chaveR2) {
+      etapa('A enviar para o R2', 0.93);
+      await r2.enviar(chaveR2, r.buf, 'video/mp4');
+      const g2 = await lerGaleria(h);
+      let moveu = false;
+      for (const p of g2.pastas || []) {
+        for (const i of p.itens || []) {
+          if (i.src === job.src) {
+            delete i.src;
+            i.r2 = chaveR2;
+            i.mime = 'video/mp4';
+            i.tamanho = r.buf.length;
+            moveu = true;
+          }
+        }
+      }
+      if (!moveu) return 'Já não está na galeria (talvez já movido para o R2)';
+      await gh.commit({
+        parent: h,
+        upserts: [{ path: base + 'gallery.json', buf: jsonGaleria(g2) }],
+        apagar: [base + job.src],
+        mensagem: 'Vídeo movido para o R2: ' + chaveR2
+      });
+      return r.jaTinha ? 'Movido para o R2 (já tinha marca)' : 'Marcado e movido para o R2';
+    }
 
     if (r.jaTinha) return 'Já tinha marca';
 

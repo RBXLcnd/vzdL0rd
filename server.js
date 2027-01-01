@@ -448,10 +448,10 @@ app.post('/api/vip', async (req, res) => {
 // A página /live (com o admin ligado) lê os eventos, mostra os agradecimentos e gera os códigos VIP.
 const LIVE_CHAVE = process.env.LIVE_CHAVE || sha('live|' + ADMIN_HASH).slice(0, 24);
 const liveEv = []; let liveSeq = 0;
-const liveZero = () => ({ inicio: Date.now(), presentes: 0, moedas: 0, seguidores: 0, top: new Map() });
+const liveZero = () => ({ inicio: Date.now(), presentes: 0, moedas: 0, seguidores: 0, likes: 0, top: new Map(), vencedores: new Set() });
 let liveSt = liveZero();
 const liveStats = () => ({
-  inicio: liveSt.inicio, presentes: liveSt.presentes, moedas: liveSt.moedas, seguidores: liveSt.seguidores,
+  inicio: liveSt.inicio, presentes: liveSt.presentes, moedas: liveSt.moedas, seguidores: liveSt.seguidores, likes: liveSt.likes,
   top: [...liveSt.top.entries()].map(([usuario, v]) => ({ usuario, ...v })).sort((a, b) => b.moedas - a.moedas || b.presentes - a.presentes).slice(0, 5),
 });
 const liveFalhas = new Map(); let liveJan = { n: 0, t: 0 };
@@ -469,9 +469,12 @@ app.all('/api/live/evento', express.urlencoded({ extended: false, limit: '4kb' }
     if (++liveJan.n > 240) return res.status(429).json({ erro: 'Eventos a mais' });
     const tipo = ['presente', 'seguidor', 'like', 'comentario', 'teste'].includes(q.tipo) ? q.tipo : 'presente';
     const txt = (...v) => limpa(String(v.find(x => typeof x === 'string' && x) || ''), 40).replace(/^@/, '');
-    const ev = { id: ++liveSeq, t: agora, tipo, usuario: txt(q.usuario, q.user, q.nickname, q.nome), presente: txt(q.presente, q.gift, q.giftName),
+    const ev = { id: 0, t: agora, tipo, usuario: txt(q.usuario, q.user, q.nickname, q.nome), presente: txt(q.presente, q.gift, q.giftName),
       qtd: inteiro(q.qtd || q.quantidade || q.repeatCount || 1, 9999) || 1, moedas: inteiro(q.moedas || q.diamonds, 1e7) };
-    liveEv.push(ev); if (liveEv.length > 200) liveEv.shift();
+    // likes e comentários chegam aos montes: só entram na contagem (não na lista de eventos, para não esconderem presentes)
+    if (tipo === 'like') { liveSt.likes += ev.qtd; return res.json({ ok: true }); }
+    if (tipo === 'comentario') return res.json({ ok: true });
+    ev.id = ++liveSeq; liveEv.push(ev); if (liveEv.length > 200) liveEv.shift();
     if (tipo === 'presente') {
       liveSt.presentes += ev.qtd; liveSt.moedas += ev.moedas;
       const nome = ev.usuario || 'anónimo', t = liveSt.top.get(nome) || (liveSt.top.size < 500 ? { moedas: 0, presentes: 0 } : null);
@@ -486,6 +489,19 @@ app.get('/api/admin/live/eventos', soAdmin, (req, res) => {
   res.json({ eventos: liveEv.filter(e => e.id > desde).slice(-50), ultimo: liveSeq, stats: liveStats() });
 });
 app.post('/api/admin/live/reset', soAdmin, (_req, res) => { liveSt = liveZero(); res.json({ ok: true, stats: liveStats() }); });
+app.post('/api/admin/live/sorteio', soAdmin, async (req, res) => { // sorteia um apoiante (quem enviou presentes com nome) e dá-lhe um código VIP
+  try {
+    const dias = Number(req.body && req.body.dias) || 7;
+    if (!Number.isInteger(dias) || dias < 1 || dias > 365) return res.status(400).json({ erro: 'Dias: 1 a 365' });
+    const elegiveis = [...liveSt.top.entries()].filter(([n, v]) => n !== 'anónimo' && v.presentes > 0 && !liveSt.vencedores.has(n)).map(([n]) => n);
+    if (!elegiveis.length) return res.status(400).json({ erro: 'Ainda não há apoiantes elegíveis (precisam de ter enviado um presente com nome e não ter ganho já).' });
+    const vencedor = elegiveis[crypto.randomInt(elegiveis.length)];
+    const codigo = 'VIP-' + crypto.randomBytes(6).toString('hex').toUpperCase(), ate = new Date(Date.now() + dias * 864e5);
+    await Vip.create({ _id: sha(codigo), ate });
+    liveSt.vencedores.add(vencedor);
+    res.json({ vencedor, codigo, ate, dias, participantes: elegiveis.length, nomes: elegiveis.slice(0, 40) });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
 app.post('/api/admin/live/codigos', soAdmin, async (req, res) => { // vários códigos VIP de uma vez (para os presentes)
   try {
     const n = Number(req.body && req.body.n) || 3, dias = Number(req.body && req.body.dias) || 1;
@@ -515,6 +531,13 @@ const fila = gh
       gh,
       marcar,
       r2Processar: (job, contexto) => processarVideoR2(job, gh, contexto),
+      r2: { // só é chamado mais tarde, quando o bloco do R2 (mais abaixo) já está carregado
+        disponivel: () => !!getR2(),
+        enviar: async (chave, buf, mime) => {
+          const { PutObjectCommand } = require('@aws-sdk/client-s3'), R = getR2();
+          await R.s3.send(new PutObjectCommand({ Bucket: R.bucket, Key: chave, Body: buf, ContentLength: buf.length, ContentType: mime }));
+        }
+      },
       base: 'site/'
     })
   : null;
@@ -531,7 +554,7 @@ app.post('/api/admin/fila', soAdmin, async (req, res) => {
       if (it && it.tipo === 'novo' && typeof it.pasta === 'string' && it.pasta && it.pasta.length <= 200
           && caminhoOk(it.orig, 'pendentes/') && caminhoOk(it.src, 'media/') && caminhoOk(it.capa, 'media/') && EXTS.has(String(it.ext).toLowerCase()))
         lista.push({ tipo: 'novo', pasta: it.pasta, orig: it.orig, src: it.src, capa: it.capa, ext: String(it.ext).toLowerCase() });
-      else if (it && it.tipo === 'atualizar' && caminhoOk(it.src, 'media/')) lista.push({ tipo: 'atualizar', src: it.src });
+      else if (it && it.tipo === 'atualizar' && caminhoOk(it.src, 'media/')) lista.push({ tipo: 'atualizar', src: it.src, ...(it.semMarca ? { semMarca: true } : {}) });
       else return res.status(400).json({ erro: 'Pedido inválido' });
     }
     let novos = 0;
@@ -542,7 +565,7 @@ app.post('/api/admin/fila', soAdmin, async (req, res) => {
 });
 
 app.get('/api/admin/fila', soAdmin, async (_req, res) => {
-  try { res.json({ configurada: !!fila, ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
+  try { res.json({ configurada: !!fila, r2: !!getR2(), ...(await filaStore.resumo()), atual: fila ? fila.estado() : null }); }
   catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
 app.post('/api/admin/fila/repetir', soAdmin, async (_req, res) => {

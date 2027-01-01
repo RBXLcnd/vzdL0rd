@@ -13,6 +13,7 @@ module.exports = function criarStoreMongo(mongoose) {
     src: { type: String, required: true },
     capa: String,
     ext: String,
+    semMarca: Boolean,
 
     estado: {
       type: String,
