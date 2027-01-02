@@ -169,13 +169,14 @@ const Ticket = mongoose.model('Ticket', new mongoose.Schema({
   naoLidoAdmin: { type: Boolean, default: true },
   naoLidoUser: { type: Boolean, default: false },
   ultimaDe: { type: String, enum: ['user', 'admin'], default: 'user' }, // quem escreveu a última mensagem
+  humano: { type: Boolean, default: false }, // o visitante pediu uma pessoa
   mensagens: [{ _id: false, de: String, texto: String, t: { type: Date, default: Date.now } }],
 }, { timestamps: { createdAt: 'criado', updatedAt: 'atualizado' }, versionKey: false }));
 
 const limpa = (v, max) => typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim().slice(0, max) : '';
 const idOk = id => mongoose.isValidObjectId(id) && /^[0-9a-f]{24}$/i.test(String(id));
 const vista = t => ({
-  id: String(t._id), assunto: t.assunto, nome: t.nome, estado: t.estado, criado: t.criado, atualizado: t.atualizado,
+  id: String(t._id), assunto: t.assunto, nome: t.nome, estado: t.estado, humano: !!t.humano, criado: t.criado, atualizado: t.atualizado,
   mensagens: (t.mensagens || []).map(m => ({ de: m.de, texto: m.texto, t: m.t })),
 });
 const SEM_TS = { timestamps: false }; // ler um ticket não muda a data de "última atividade"
@@ -193,6 +194,43 @@ async function doVisitante(req, res) {
   return t;
 }
 
+const ia = require('./ia');
+// Responde só se ninguém pediu uma pessoa e o admin ainda não entrou na conversa
+const Pedido = mongoose.model('Pedido', new mongoose.Schema({ nome: { type: String, unique: true }, n: Number, t: Date }));
+app.get('/api/admin/pedidos', soAdmin, async (_req, res) => {
+  try { res.json(await Pedido.find().sort({ n: -1, t: -1 }).limit(200).lean()); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+app.delete('/api/admin/pedidos/:id', soAdmin, async (req, res) => {
+  try { await Pedido.deleteOne({ _id: req.params.id }); res.json({ ok: true }); }
+  catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+async function respostaIA(id) {
+  try {
+    const t = await Ticket.findById(id).lean();
+    if (!t || t.humano || t.mensagens.some(m => m.de === 'admin') || t.mensagens.filter(m => m.de === 'ia').length >= 20) return;
+    const pastas = [...await nomesPastas()];
+    const pedido = ia.pedidoDe(t.mensagens[t.mensagens.length - 1].texto);
+    let texto;
+    if (pedido && !pastas.some(p => p.toLowerCase().replace(/-/g, ' ') === pedido)) {
+      await Pedido.updateOne({ nome: pedido }, { $inc: { n: 1 }, $set: { t: new Date() } }, { upsert: true });
+      texto = 'Pedido registado: "' + pedido + '". Não prometemos quando ou se será adicionado.';
+    } else texto = await ia.responder(t.mensagens, pastas);
+    await Ticket.updateOne({ _id: id, estado: 'aberto', humano: { $ne: true }, 'mensagens.de': { $ne: 'admin' } },
+      { $push: { mensagens: { de: 'ia', texto, t: new Date() } }, $set: { naoLidoUser: true, ultimaDe: 'admin' } });
+  } catch (e) { console.error('IA:', e.message); }
+}
+
+app.post('/api/tickets/:id/humano', async (req, res) => {
+  try {
+    const t = await doVisitante(req, res); if (!t) return;
+    await Ticket.updateOne({ _id: t._id, estado: 'aberto', humano: { $ne: true } },
+      { $set: { humano: true, naoLidoAdmin: true, ultimaDe: 'user' },
+        $push: { mensagens: { de: 'ia', texto: 'Pedido registado. Uma pessoa vai responder aqui assim que puder.', t: new Date() } } });
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
+});
+
 app.post('/api/tickets', async (req, res) => {
   try {
     const ip = req.ip, agora = Date.now();
@@ -205,6 +243,7 @@ app.post('/api/tickets', async (req, res) => {
     const token = crypto.randomBytes(24).toString('hex');
     const t = await Ticket.create({ tokenHash: sha(token), assunto, nome, ultimaDe: 'user', mensagens: [{ de: 'user', texto }] });
     e.n++; criacoes.set(ip, e);
+    await respostaIA(t._id);
     res.json({ id: String(t._id), token });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
@@ -245,6 +284,7 @@ app.post('/api/tickets/:id/msg', async (req, res) => {
       { $push: { mensagens: { de: 'user', texto, t: new Date() } }, $set: { naoLidoAdmin: true, ultimaDe: 'user' } },
       { new: true }).lean();
     if (!r) return res.status(409).json({ erro: 'Não foi possível enviar (ticket fechado ou com demasiadas mensagens)' });
+    await respostaIA(t._id);
     res.json({ ok: true });
   } catch (e) { console.error(e); res.status(500).json({ erro: 'Falhou' }); }
 });
