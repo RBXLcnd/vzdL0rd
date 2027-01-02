@@ -303,8 +303,8 @@ async function tkPull(){
     const mb=$('#tkm');
     if(t.mensagens.length!==tkN){
       const fim=tkN<0||mb.scrollTop+mb.clientHeight>=mb.scrollHeight-40;tkN=t.mensagens.length;mb.innerHTML='';
-      t.mensagens.forEach(m=>{const d=document.createElement('div');d.className='mb '+(m.de==='admin'?'a':'u');d.textContent=m.texto;
-        const s=document.createElement('small');s.textContent=(m.de==='admin'?'Tu':'Visitante')+' · '+hhmm(m.t);d.append(s);mb.append(d)});
+      t.mensagens.forEach(m=>{const d=document.createElement('div');d.className='mb '+(m.de==='user'?'u':'a');d.textContent=m.texto;
+        const s=document.createElement('small');s.textContent=(m.de==='admin'?'Tu':m.de==='ia'?'IA':'Visitante')+' · '+hhmm(m.t);d.append(s);mb.append(d)});
       if(fim)mb.scrollTop=mb.scrollHeight}
     tkErr('')}catch(e){tkErr(e.message)}}
 async function tkEnvia(fechar){
@@ -410,4 +410,15 @@ function login(){app.innerHTML='<div class="box"><h2>Entrar</h2><div class="row"
     if(!cfg){try{say('A abrir…');const r=await fetch('admin-cfg.txt',{cache:'no-store'});if(r.ok){cfg=await unseal(await r.text(),pw);sessionStorage.setItem('adm_s',JSON.stringify(cfg))}}catch(_){cfg=null}say('')}
     start()};$('#ok').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()}}
 sessionStorage.getItem('adm_ok')&&cfg?start():login();
+
+// Pedidos de conteúdo
+const _draw=draw;
+draw=function(){_draw();
+  const box=document.createElement('div');box.className='box';box.innerHTML='<h2>Pedidos</h2><div></div><button class="s">Atualizar</button>';app.prepend(box);
+  const l=box.children[1];
+  const ver=async()=>{try{const ps=await tkApi('/pedidos');l.textContent=ps.length?'':'Sem pedidos.';
+    ps.forEach(p=>{const r=document.createElement('div');r.className='row';const s=document.createElement('span');s.style.flex='1';s.textContent=p.nome+' ('+p.n+'×)';
+      const x=document.createElement('button');x.className='s';x.textContent='Apagar';x.onclick=async()=>{await tkApi('/pedidos/'+p._id,{method:'DELETE'});ver()};r.append(s,x);l.append(r)})}
+    catch(e){l.textContent='Erro: '+e.message}};
+  box.lastChild.onclick=ver;ver()};
 </script></body></html>

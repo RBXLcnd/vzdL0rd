@@ -613,9 +613,12 @@ async function spPull(){
     const mb=$('#spm');if(!mb)return;
     if(t.mensagens.length!==spN){
       const fim=spN<0||mb.scrollTop+mb.clientHeight>=mb.scrollHeight-40;spN=t.mensagens.length;mb.innerHTML='';
-      t.mensagens.forEach(m=>{const d=document.createElement('div');d.className='sb '+(m.de==='admin'?'a':'u');d.textContent=m.texto;
-        const s=document.createElement('small');s.textContent=(m.de==='admin'?'Suporte':'Você')+' · '+quando(m.t);d.append(s);mb.append(d)});
+      t.mensagens.forEach(m=>{const d=document.createElement('div');d.className='sb '+(m.de==='user'?'u':'a');d.textContent=m.texto;
+        const s=document.createElement('small');s.textContent=(m.de==='admin'?'Suporte':m.de==='ia'?'Assistente (IA)':'Você')+' · '+quando(m.t);d.append(s);mb.append(d)});
       if(fim)mb.scrollTop=mb.scrollHeight}
+    if(!t.humano&&t.estado!=='fechado'&&!t.mensagens.some(m=>m.de==='admin'))mb.querySelectorAll('.sb.a').forEach(d=>{
+      const hb=document.createElement('button');hb.type='button';hb.className='spp';hb.textContent='🙋 Quero falar com um humano';d.append(hb);
+      hb.onclick=async()=>{hb.disabled=true;try{await tApi('/'+e.id+'/humano',{method:'POST'},e.token);await spPull()}catch(err){$('#se').textContent=err.message;hb.disabled=false}}});
     const f=t.estado==='fechado';$('#si').disabled=f;$('#ss').disabled=f;
     if(f)$('#se').textContent='Este ticket foi fechado. Pode abrir um novo se precisar.'}
   catch(err){if(/n[ãa]o encontrado/i.test(err.message)){gravaTks(tks().filter(x=>x.id!==e.id));spLista()}}}
