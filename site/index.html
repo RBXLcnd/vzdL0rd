@@ -195,6 +195,10 @@ main{position:relative;z-index:1;padding:.5rem var(--gut) 5rem}
 .mk i{font-style:normal}
 .tutt{margin:1.1rem 0 0;font-size:.88rem;color:var(--mut);border-top:1px solid var(--line);padding-top:.9rem}
 #tutn{margin:.7rem 0 0;font-size:.9rem;color:var(--gold)}
+#tutv{display:block;width:100%;max-height:55vh;margin:0 0 1rem;border-radius:12px;background:#000}
+#tutnaol{display:flex;align-items:center;justify-content:center;gap:.6rem;margin-top:1.1rem;padding:.4rem;cursor:pointer}
+#tutnaol[hidden]{display:none}
+#tutnao{width:1.2rem;height:1.2rem;accent-color:var(--acc)}
 #tutok{display:block;width:100%;margin-top:1.1rem;padding:.8rem 1rem}
 .note .tutl{all:unset;cursor:pointer;color:var(--acc);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .note .tutl2{all:unset;cursor:pointer;color:var(--gold);font-weight:700;text-decoration:underline}
@@ -241,6 +245,7 @@ a.spp{display:inline-block;text-decoration:none}
     <button class="tutc" id="tutx" aria-label="Fechar">×</button>
     <h2 id="tutt">Como desbloquear a pasta</h2>
     <div id="tutpass">
+    <video id="tutv" src="tutorial.mp4" controls playsinline muted preload="metadata" aria-label="Vídeo: como desbloquear a pasta"></video>
     <p class="tuts">Vai abrir uma página do Linkvertise. Siga estes 4 passos:</p>
     <ol class="tl">
       <li><div><strong>Clique em “Get access”</strong><small>É o botão laranja grande, no fim do cartão.</small></div><span class="mk or">Get access</span></li>
@@ -255,6 +260,7 @@ a.spp{display:inline-block;text-decoration:none}
     <p class="tutt">⭐ <strong>VIP: por R$ 25 fica 1 ano sem precisar de ver anúncios em todas as pastas.</strong> <button type="button" class="spp" id="vipq">Quero o VIP</button></p>
     <p id="refdica" class="tutt" hidden></p>
     <button type="button" class="spp" id="refusa" hidden style="display:block;width:100%;margin-top:.8rem"></button>
+    <label id="tutnaol"><input type="checkbox" id="tutnao"> Não quero ver mais este tutorial</label>
     <button class="spp" id="tutok">Entendi, continuar</button>
   </div>
 </div>
@@ -370,7 +376,8 @@ function refAbre(c){
 const TUT='gal_tut';
 function tutorial(p){ // p = pasta a desbloquear depois do tutorial (null = só consultar)
   const n=p?total(p):0,t=$('#tut'),nn=$('#tutn');
-  const passos=!p||!lerLS(TUT).v; // os 4 passos só na primeira vez (ou quando a pessoa pede "Como desbloquear?")
+  const passos=!p||!lerLS(TUT).nao; // vídeo e passos aparecem sempre, até a pessoa marcar "não quero ver mais"
+  $('#tutnaol').hidden=!p||!passos;$('#tutnao').checked=false;$('#tutv').currentTime=0;
   $('#tutpass').hidden=!passos;$('#tutt').textContent=passos?'Como desbloquear a pasta':'Desbloquear a pasta';
   nn.hidden=n<2;nn.textContent=n>1?'Esta pasta tem '+n+' anúncios, por isso vai repetir estes passos '+n+' vezes.':'';
   $('#tutok').textContent=p?'Entendi, desbloquear a pasta':'Fechar';
@@ -381,8 +388,9 @@ function tutorial(p){ // p = pasta a desbloquear depois do tutorial (null = só 
           if(r.ok){const u=lerLS(LS);u[p.nome]=horas()>0?Date.now()+horas()*36e5:Number.MAX_SAFE_INTEGER;gravaLS(LS,u);REF=null;$('#tut').hidden=true;location.hash=encodeURIComponent(p.nome);route()}
           else{dica.textContent=r.j.erro||'Não foi possível usar os créditos.';dica.hidden=false}}}
       else{dica.textContent='🎟 Convide amigos: esta pasta custa '+custo+' crédito'+(custo>1?'s':'')+' (tem '+e.saldo+').';dica.hidden=false}})}
-  $('#tutok').onclick=()=>{gravaLS(TUT,{v:1});t.hidden=true;if(p)irPasso(p,1)};
+  $('#tutok').onclick=()=>{if(p&&$('#tutnao').checked)gravaLS(TUT,{nao:1});t.hidden=true;if(p)irPasso(p,1)};
   t.hidden=false;$('#tutok').focus()}
+new MutationObserver(()=>{if($('#tut').hidden)$('#tutv').pause()}).observe($('#tut'),{attributeFilter:['hidden']});
 $('#vipq').onclick=()=>{$('#tut').hidden=true;$('#sup').click()};
 $('#tutx').onclick=()=>{$('#tut').hidden=true};
 $('#tut').onclick=e=>{if(e.target.id==='tut')$('#tut').hidden=true};
